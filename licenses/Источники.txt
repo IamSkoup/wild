@@ -1,0 +1,61 @@
+Wild Kapani Forest 1 — исходные материалы
+
+Картографическая основа
+Предоставленное пользователем изображение с разметкой. В игре используются вручную перенесённые координаты и собственная отрисовка. Спутниковая фотография в комплект не включена.
+
+Движок
+Three.js r174, MIT. https://github.com/mrdoob/three.js/tree/r174
+Библиотека объединена в локальную браузерную сборку. Уведомление в three.txt.
+
+Шрифты
+Oswald, Golos Text, IBM Plex Mono — SIL OFL. Исходные уведомления в oswald.txt, golostext.txt, ibmplexmono.txt.
+https://github.com/google/fonts/tree/main/ofl/oswald
+https://github.com/google/fonts/tree/main/ofl/golostext
+https://github.com/google/fonts/tree/main/ofl/ibmplexmono
+
+Изображения и текстуры
+Листва ash, aspen, oak — Daniel Greenheck, EZ-Tree, MIT. См. ez-tree.txt.
+https://github.com/dgreenheck/ez-tree/tree/main/src/app/public/textures/leaves
+
+Фототекстуры Poly Haven, CC0 1.0. https://polyhaven.com/license
+https://polyhaven.com/a/jolcham_oak_bark_01
+https://polyhaven.com/a/bark_willow
+https://polyhaven.com/a/grass_ground
+https://polyhaven.com/a/forest_leaves_02
+https://polyhaven.com/a/brown_mud_dry
+https://polyhaven.com/a/rock_face_03
+https://polyhaven.com/a/weathered_planks
+https://polyhaven.com/a/damaged_plaster
+
+Записи из OpenGameArt, CC0 1.0
+park — Thimras, Park ambiences, park_ambience_birds.wav. Выбран фрагмент до 60 секунд с плавным входом и выходом.
+https://opengameart.org/content/park-ambiences
+car — Yaroslav_Novikov, Car 1. https://opengameart.org/content/car-1-1
+breath — mikeask, Breathing Tired. https://opengameart.org/content/breathing-tired
+heartbeat — Independent.nu, публикация qubodup. https://opengameart.org/content/heartbeat-single-sound
+Эти четыре записи нормализованы и преобразованы в Ogg Vorbis.
+
+Другие звуковые материалы
+Включены выборочные неизменённые OGG. Имена ключей в media.js сокращены. Конкретные авторы, лицензии и ссылки на оригиналы приведены в файлах уведомлений. Полные списки пакетов могут также упоминать неиспользованные материалы.
+
+Luanti Minetest Game — шаги, действия с предметами, дерево, камень, металл, ящики, двери и огонь. В том числе Mito551, AGFX, CGEffex, BlockMen, bennstir, Iwan Gabovitch и другие авторы по перечням default.md, doors.md, fire.md и соответствующим файлам .txt. Для шагов опущены префикс default_ и часть _footstep.
+https://github.com/luanti-org/minetest_game/tree/master/mods
+
+Ambience — TenPlus1 и авторы, перечисленные в ambience.txt. Выбраны wind, cricket, bird1, bird2, robin, craw, hornedowl, big_splash, wolves, wooden_frog, scuba. В числе авторов Mike Koenig, HerbertBoland, reinsamba, inchadney, laurent, felix.blume, qubodup, fws.gov, ERH, digifishmusic.
+https://codeberg.org/tenplus1/ambience
+Stamina — еда и вода. sonictechtonic, Stevious42, SeanPorio. См. stamina.txt.
+https://content.luanti.org/packages/TenPlus1/stamina/
+Mobs Animal — mobs_pig, mobs_pig_angry и mobs_bee. См. mobs_animal.txt.
+https://content.luanti.org/packages/TenPlus1/mobs_animal/
+Snowdrift — дождь, inchadney, CC BY 3.0. См. snowdrift.txt.
+https://content.luanti.org/packages/paramat/snowdrift/
+Lightning — гром, hantorio, juskiddink, IllusiaProductions, CC BY-SA. См. lightning.txt.
+https://content.luanti.org/packages/sofar/lightning/
+
+Условия Creative Commons
+https://creativecommons.org/publicdomain/zero/1.0/
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by-sa/3.0/
+https://creativecommons.org/licenses/by-sa/4.0/
+

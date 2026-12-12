@@ -1,0 +1,376 @@
+let dragging = false,
+  lockTime = 0,
+  saveAt = 0,
+  quickTo = 0;
+function resetScene() {
+  clearChunks();
+  rebuild();
+  refreshDrops();
+  wildlife();
+  stream(true);
+  velocity.setScalar(0);
+  vy = 0;
+  landed = true;
+  eye = 1.61;
+  sitting = false;
+  running = false;
+  swim = false;
+  underwater = false;
+  exhausted = false;
+  crouch = false;
+  sleeping = 0;
+  trialDelay = 0;
+  lastHeld = "-";
+  stride = stepAt = reach = 0;
+  hiddenHUD = false;
+  protection();
+  viewpoint(0.01);
+}
+function startGame(level) {
+  activate(makeWorld(level));
+  playing = true;
+  resetScene();
+  persist(world);
+  resume();
+  saveAt = now + 12;
+}
+function continueGame() {
+  if (!saved) return;
+  activate(structuredClone(saved));
+  playing = true;
+  resetScene();
+  resume();
+  saveAt = now + 12;
+}
+function lock() {
+  if (!document.pointerLockElement) {
+    try {
+      canvas.requestPointerLock()?.catch(() => {});
+    } catch {}
+  }
+}
+function resume() {
+  if (dead) return;
+  if (storage) sound("chest_close");
+  storage = null;
+  bindKey = "";
+  screenSet("game", "", "live");
+  canvas.focus();
+  lock();
+  $("#hud").hidden = hiddenHUD;
+}
+function occluded(x, y, z) {
+  let dx = x - player.x,
+    dz = z - player.z;
+  for (let q of walls) {
+    if (abs(q.x - x) > 11 || abs(q.z - z) > 11) continue;
+    let [u, v] = localXZ(q, player.x, player.z),
+      [endU, endV] = localXZ(q, x, z);
+    let a = endU - u || 0.00001,
+      b = endV - v || 0.00001;
+    let l = (-q.w - u) / a,
+      r = (q.w - u) / a,
+      t = (-q.d - v) / b,
+      h = (q.d - v) / b;
+    let start = max(0.01, min(l, r), min(t, h)),
+      end = min(0.997, max(l, r), max(t, h));
+    if (start <= end && abs(mix(camera.position.y, y, (start + end) * 0.5) - q.y) <= q.h) return true;
+  }
+  return false;
+}
+function interactTarget() {
+  if (["map", "paper", "binocular"].includes(activeItem) && !player.load) return null;
+  let p = player,
+    dir = camera.getWorldDirection(V()),
+    best = 9,
+    chosen = null;
+  function consider(x, y, z, range, label, act, manage = null, cone = 0.74) {
+    let diff = V(x, y, z).sub(camera.position),
+      d = diff.length();
+    if (d > range) return;
+    let dot = dir.dot(diff.normalize()),
+      score = (1 - dot) * 3.1 + d * 0.16;
+    if ((dot < cone && d > 1.15) || score >= best) return;
+    best = score;
+    chosen = { text: label, act, manage };
+  }
+  for (let set of [harvest, drops])
+    for (let o of set)
+      if (
+        abs(o.x - p.x) < 3.8 &&
+        abs(o.z - p.z) < 3.8 &&
+        (!o.key || !world.gone[o.key]) &&
+        !occluded(o.x, o.y + 0.16, o.z)
+      ) {
+        consider(
+          o.x,
+          o.y + 0.16,
+          o.z,
+          3.57,
+          (o.fruit ? "Собрать · " : "Поднять · ") + items[o.t].name,
+          () => pickup(o),
+          null,
+          0.84,
+        );
+      }
+  for (let s of structures) {
+    let b = s.b,
+      t = b.t;
+    if (dist(b, p) > 4) continue;
+    let label =
+      {
+        seat: sitting ? "Встать" : "Сесть",
+        door: b.open ? "Закрыть дверь" : "Открыть дверь",
+        gate: b.open ? "Закрыть ворота" : "Открыть ворота",
+        bed: "Спать",
+        chest: "Открыть ящик",
+        shelf: "Открыть полку",
+        rack: "Дровница",
+        fire: b.on ? "Погасить очаг" : "Разжечь очаг",
+        light: b.on ? "Выключить свет" : "Включить свет",
+        table: "Работать за столом",
+      }[t] || plans[t][0];
+    consider(
+      b.x,
+      b.y + (bases.includes(t) ? 0.04 : cover.includes(t) ? 2.63 : barrier.includes(t) ? 1.21 : 0.64),
+      b.z,
+      3.78,
+      label,
+      () => operate(s),
+      s.permanent ? null : b,
+      0.73,
+    );
+  }
+  for (let o of world.animals)
+    if (!["bird", "crow"].includes(o.t) && dist(o, p) < 2.62)
+      consider(o.x, elevation(o.x, o.z) + 0.63, o.z, 2.92, "Охота · " + species[o.t][0], () => encounter(o));
+  if (!chosen && ponds.some((q) => pondR(q, p.x, p.z) < 1.26))
+    chosen = { text: "Набрать воду", act: () => fillWater() };
+  return chosen;
+}
+function keypress(a) {
+  if (trial) {
+    if (a === "jump" && ++trial.count >= trial.need) resolveTrial(true);
+    return;
+  }
+  if (task || sleeping) return;
+  if (ghost) {
+    if (a === "rotate") ghost.b.a = (ghost.b.a + PI / 2) % tau;
+    if (a === "snap") autoSnap = !autoSnap;
+    if (a === "use") construct();
+    if (a === "build") cancelGhost();
+    return;
+  }
+  switch (a) {
+    case "jump":
+      if (landed && player.st >= 11 && !swim) {
+        vy = 5.19;
+        landed = false;
+        player.st -= 11;
+      }
+      break;
+    case "use":
+      if (focusObj) focusObj.act();
+      else if (activeItem) activeItem = "";
+      break;
+    case "drop":
+      if (player.load) {
+        selected = -1;
+        toss();
+      } else activeItem = "";
+      break;
+    case "lamp":
+      lightSwitch();
+      break;
+    case "manage":
+      if (focusObj?.manage) manage(focusObj.manage);
+      break;
+    case "bag":
+      inventory();
+      break;
+    case "build":
+      buildMenu();
+      break;
+    case "craft":
+      recipeMenu();
+      break;
+    case "rest":
+      restMenu();
+      break;
+    case "hud":
+      hiddenHUD = !hiddenHUD;
+      break;
+    case "photo": {
+      draw();
+      let a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = "Kapani-" + Date.now() + ".png";
+      a.click();
+      toast("Снимок сохранён");
+      break;
+    }
+    default:
+      if (a.startsWith("slot")) {
+        let t = player.belt[+a.slice(4) - 1],
+          i = player.inv.findIndex((o) => o?.t === t);
+        if (t && i !== -1) useItem(i);
+        $("#quick").innerHTML = beltHTML();
+        $("#quick").classList.add("lit");
+        clearTimeout(quickTo);
+        quickTo = setTimeout(() => $("#quick").classList.remove("lit"), 2350);
+      }
+  }
+}
+function escapeKey() {
+  if (bindKey) {
+    bindKey = "";
+    options(1);
+    return;
+  }
+  if (screenMode === "game") {
+    if (sleeping) {
+      sleeping = 0;
+      return;
+    }
+    if (ghost) {
+      cancelGhost();
+      return;
+    }
+    pause();
+  } else if (["bag", "rest", "manage", "craft", "build", "pause"].includes(screenMode)) resume();
+  else if (!["home", "death", "loading"].includes(screenMode)) backMenu();
+}
+function codeOf(e) {
+  return (
+    e.code ||
+    { Control: "ControlLeft", Shift: "ShiftLeft", " ": "Space" }[e.key] ||
+    (/^[a-z]$/i.test(e.key) ? "Key" + e.key.toUpperCase() : /^[0-9]$/.test(e.key) ? "Digit" + e.key : e.key)
+  );
+}
+document.addEventListener("keydown", (e) => {
+  if (e.repeat) {
+    if (screenMode === "game" && e.code === "Tab") e.preventDefault();
+    return;
+  }
+  if (e.metaKey || e.altKey) return;
+  if (e.code === "Escape") {
+    e.preventDefault();
+    escapeKey();
+    return;
+  }
+  if (bindKey) {
+    e.preventDefault();
+    let obj = settings.keys,
+      old = Object.keys(obj).find((k) => obj[k] === codeOf(e));
+    if (old) obj[old] = obj[bindKey];
+    obj[bindKey] = codeOf(e);
+    bindKey = "";
+    saveSettings();
+    let s = $(".scroll").scrollTop;
+    options(1);
+    $(".scroll").scrollTop = s;
+    return;
+  }
+  let a = Object.keys(settings.keys).find((k) => settings.keys[k] === codeOf(e));
+  if (!a) return;
+  if (screenMode === "game") {
+    e.preventDefault();
+    keys[a] = true;
+    keypress(a);
+  } else if (["bag", "craft", "build", "rest"].includes(screenMode)) {
+    e.preventDefault();
+    if (screenMode === a) resume();
+    else if (a === "bag") inventory();
+    else if (a === "craft") recipeMenu();
+    else if (a === "build") buildMenu();
+    else if (a.startsWith("slot") && screenMode === "bag") bindSlot(+a.slice(4) - 1);
+  }
+});
+document.addEventListener("keyup", (e) => {
+  for (let [k, c] of Object.entries(settings.keys)) if (c === codeOf(e)) keys[k] = false;
+});
+document.addEventListener("pointerdown", unlock, { capture: true });
+document.addEventListener("keydown", unlock, { capture: true });
+canvas.onmousedown = (e) => {
+  if (screenMode === "game") {
+    dragging = true;
+    lock();
+  }
+};
+document.onmouseup = () => (dragging = false);
+document.onmousemove = (e) => {
+  if (screenMode !== "game" || (!dragging && !document.pointerLockElement) || sleeping) return;
+  let f = 0.0021 * settings.mouse * (activeItem === "binocular" ? 0.32 : 1);
+  player.yaw += clamp(e.movementX, -380, 380) * f;
+  player.pitch = clamp(player.pitch - clamp(e.movementY, -380, 380) * f, -1.49, 1.47);
+};
+document.onpointerlockchange = () => {
+  if (document.pointerLockElement) lockTime = performance.now();
+  else if (screenMode === "game" && performance.now() - lockTime > 100) {
+    if (ghost) cancelGhost();
+    else if (sleeping) sleeping = 0;
+    else pause();
+  }
+};
+window.addEventListener("blur", () => {
+  keys = {};
+  if (screenMode === "game") pause();
+});
+window.addEventListener("pagehide", () => {
+  if (playing && !trial) {
+    refund();
+    save();
+  }
+});
+let prev = 0,
+  lastFrame = 0,
+  lastHud = 0;
+function loop(timestamp) {
+  requestAnimationFrame(loop);
+  let interval = 1000 / (screenMode === "game" ? settings.fps : min(30, settings.fps));
+  if (timestamp - prev < interval - 0.5) return;
+  let dt = min(0.1, (timestamp - lastFrame) * 0.001);
+  lastFrame = timestamp;
+  prev = timestamp - min(interval * 0.45, max(0, timestamp - prev - interval));
+  frame++;
+  now += dt;
+  if (dead) return;
+  if (screenMode === "game") {
+    simulate(dt);
+    if (dead) return;
+    if (now > saveAt && !task && !trial && !sleeping) {
+      save();
+      saveAt = now + 15;
+    }
+    if (now - lastHud > 0.069 || trial) {
+      hud();
+      lastHud = now;
+    }
+  }
+  if (screenMode === "game" || !playing || frame % 3 === 0) {
+    viewpoint(dt);
+    lighting(dt);
+    particles(dt);
+    lampUpdate();
+    reflections();
+    draw();
+  }
+  if (frame % 5 === 0) ambience();
+}
+async function init() {
+  saved = await openDB();
+  let backup = localStorage.getItem("wk-backup");
+  if (backup !== null) saved = JSON.parse(backup);
+  await Promise.all([...loading, document.fonts.load("700 26px Oswald")]);
+  treesInit();
+  itemModels();
+  natureInit();
+  littleThings();
+  resetScene();
+  home();
+  requestAnimationFrame(loop);
+}
+init().catch((e) => {
+  console.error(e);
+  screenEl.textContent = "Ошибка запуска · " + e.message;
+});
