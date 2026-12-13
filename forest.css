@@ -390,6 +390,103 @@ p + p {
 .field input[type="range"] {
   width: min(25vw, 221px);
 }
+.adjust {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.field .adjust button {
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  text-align: center;
+  font: 18px Plex;
+}
+.field .adjust input[type="range"] {
+  width: clamp(130px, 28vw, 310px);
+  height: 28px;
+  margin: 0;
+  touch-action: none;
+  cursor: ew-resize;
+}
+.adjust input[type="number"],
+.supply input {
+  color: var(--paper);
+  background: #121712;
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+  font: 14px Plex;
+}
+.adjust input[type="number"] {
+  width: 80px;
+  color: var(--gold);
+  text-align: center;
+}
+.set-note {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.supplyGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 7px;
+}
+.supplyTile {
+  background: #11160f99;
+  border: 1px solid var(--line);
+  text-align: center;
+  padding: 8px 4px;
+  min-height: 134px;
+  line-height: 1.3;
+}
+.supplyTile img {
+  height: 66px;
+  width: 66px;
+  display: block;
+  margin: auto;
+}
+.supplyTile small {
+  display: block;
+  margin-top: 5px;
+  color: var(--gold);
+  font: 11px Plex;
+  text-transform: uppercase;
+}
+.supplyTile:hover {
+  border-color: var(--gold);
+  background: #302d22;
+}
+.treeTrial {
+  min-width: 220px;
+}
+.treeTrial div {
+  margin-top: 9px;
+}
+.treeTrial kbd {
+  font-size: 17px;
+  min-width: 30px;
+}
+.treeTrial .required {
+  background: var(--gold);
+}
+.treeTrial .next {
+  opacity: 0.52;
+}
+.treeTrial .done {
+  background: var(--green);
+  opacity: 0.62;
+}
+@media (max-width: 720px) {
+  .field:has(.adjust),
+  .supply {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .field .adjust input[type="range"] {
+    width: 38vw;
+  }
+}
 .field output {
   display: inline-block;
   width: 64px;

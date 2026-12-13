@@ -3,6 +3,7 @@ let dragging = false,
   saveAt = 0,
   quickTo = 0;
 function resetScene() {
+  focusObj = null;
   clearChunks();
   rebuild();
   refreshDrops();
@@ -34,7 +35,8 @@ function startGame(level) {
   resume();
   saveAt = now + 12;
 }
-function continueGame() {
+function continueGame(free = null) {
+  if (free !== null) saved = free ? creativeSave : survivalSave;
   if (!saved) return;
   activate(structuredClone(saved));
   playing = true;
@@ -79,6 +81,7 @@ function occluded(x, y, z) {
   return false;
 }
 function interactTarget() {
+  if (player.perch || player.flying || trial?.tree) return null;
   if (["map", "paper", "binocular"].includes(activeItem) && !player.load) return null;
   let p = player,
     dir = camera.getWorldDirection(V()),
@@ -113,6 +116,23 @@ function interactTarget() {
           0.84,
         );
       }
+  if (landed && !swim && !player.flying)
+    for (let tree of colliders) {
+      const d = dist(p, tree);
+      if (d > 2.65 || abs(tree.y - p.y) > 1.4 || occluded(tree.x, tree.y + 1.5, tree.z)) continue;
+      const aim = (sin(p.yaw) * (tree.x - p.x) - cos(p.yaw) * (tree.z - p.z)) / max(0.01, d);
+      if (aim > 0.81 && p.pitch > -0.38)
+        consider(
+          tree.x,
+          camera.position.y + clamp(Math.tan(p.pitch) * d, -0.75, 2),
+          tree.z,
+          3.6,
+          "Залезть на дерево",
+          () => startClimb(tree),
+          null,
+          0.61,
+        );
+    }
   for (let s of structures) {
     let b = s.b,
       t = b.t;
@@ -150,23 +170,33 @@ function interactTarget() {
 }
 function keypress(a) {
   if (trial) {
+    if (trial.tree) return treeKey(a);
     if (a === "jump" && ++trial.count >= trial.need) resolveTrial(true);
     return;
   }
   if (task || sleeping) return;
   if (ghost) {
+    if (a === "fly" && creative()) toggleFlight();
     if (a === "rotate") ghost.b.a = (ghost.b.a + PI / 2) % tau;
     if (a === "snap") autoSnap = !autoSnap;
     if (a === "use") construct();
     if (a === "build") cancelGhost();
     return;
   }
+  if (a === "catalog" && creative()) return resourceMenu();
+  if (a === "fly" && creative()) return toggleFlight();
+  if (player.perch) {
+    if (a === "use") return descendTree();
+    if (["jump", "build", "rest", "craft", "manage"].includes(a))
+      return toast(keyLabel("use") + " · Спуститься с дерева");
+  }
+  if (a === "rest" && player.flying) return toast("Сначала приземлитесь");
   switch (a) {
     case "jump":
-      if (landed && player.st >= 11 && !swim) {
+      if (landed && player.st >= 11 && !swim && !player.flying) {
         vy = 5.19;
         landed = false;
-        player.st -= 11;
+        if (!creative()) player.st -= 11;
       }
       break;
     case "use":
@@ -227,6 +257,7 @@ function escapeKey() {
     options(1);
     return;
   }
+  if (screenMode === "options" && document.activeElement?.type === "number") document.activeElement.blur();
   if (screenMode === "game") {
     if (sleeping) {
       sleeping = 0;
@@ -237,7 +268,7 @@ function escapeKey() {
       return;
     }
     pause();
-  } else if (["bag", "rest", "manage", "craft", "build", "pause"].includes(screenMode)) resume();
+  } else if (["bag", "rest", "manage", "craft", "build", "pause", "catalog"].includes(screenMode)) resume();
   else if (!["home", "death", "loading"].includes(screenMode)) backMenu();
 }
 function codeOf(e) {
@@ -273,6 +304,10 @@ document.addEventListener("keydown", (e) => {
   }
   let a = Object.keys(settings.keys).find((k) => settings.keys[k] === codeOf(e));
   if (!a) return;
+  if (screenMode === "catalog") {
+    if (a === "catalog" && e.target.tagName !== "INPUT") resume();
+    return;
+  }
   if (screenMode === "game") {
     e.preventDefault();
     keys[a] = true;
@@ -281,6 +316,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     if (screenMode === a) resume();
     else if (a === "bag") inventory();
+    else if (player.perch || (player.flying && a === "rest")) return;
     else if (a === "craft") recipeMenu();
     else if (a === "build") buildMenu();
     else if (a.startsWith("slot") && screenMode === "bag") bindSlot(+a.slice(4) - 1);
@@ -299,6 +335,7 @@ canvas.onmousedown = (e) => {
 };
 document.onmouseup = () => (dragging = false);
 document.onmousemove = (e) => {
+  if (trial?.tree && trial.type !== "balance") return;
   if (screenMode !== "game" || (!dragging && !document.pointerLockElement) || sleeping) return;
   let f = 0.0021 * settings.mouse * (activeItem === "binocular" ? 0.32 : 1);
   player.yaw += clamp(e.movementX, -380, 380) * f;
@@ -358,9 +395,14 @@ function loop(timestamp) {
   if (frame % 5 === 0) ambience();
 }
 async function init() {
-  saved = await openDB();
-  let backup = localStorage.getItem("wk-backup");
-  if (backup !== null) saved = JSON.parse(backup);
+  await openDB();
+  if (localStorage.getItem("wk-backup") !== null) survivalSave = JSON.parse(localStorage.getItem("wk-backup"));
+  if (localStorage.getItem("wk-creative-backup") !== null)
+    creativeSave = JSON.parse(localStorage.getItem("wk-creative-backup"));
+  saved =
+    localStorage.getItem("wk-recent") === "creative"
+      ? creativeSave || survivalSave
+      : survivalSave || creativeSave;
   await Promise.all([...loading, document.fonts.load("700 26px Oswald")]);
   treesInit();
   itemModels();

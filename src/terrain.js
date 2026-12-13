@@ -40,7 +40,54 @@ const C = 32,
   colliders = [],
   harvest = [],
   bushes = [];
-function patch(cx, cz) {
+// Beyond 170 m use fewer terrain samples and a pair of crossed tree silhouettes.
+let farTree;
+function distantTree() {
+  if (farTree) return farTree;
+  const s = new T.Scene(),
+    cam = new T.OrthographicCamera(-9, 9, 19, -0.7, 0.01, 55);
+  cam.position.z = 24;
+  let [wood, m, leaves, f] = templates[0][0],
+    sun = new T.DirectionalLight(0xfff7dc, 1.3);
+  sun.position.set(4, 8, 5);
+  s.add(sun, new T.HemisphereLight(0xffffff, 0x998777, 1.8));
+  instances(s, wood, m, [[0, 0, 0, 0, 1]]);
+  instances(s, leaves, f, [[0, 0, 0, 0, 1]]);
+  const rt = new T.WebGLRenderTarget(256, 256, {
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+  });
+  renderer.setClearColor(0, 0);
+  renderer.setRenderTarget(rt);
+  renderer.render(s, cam);
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(0, 1);
+  removeGroup(s);
+  let b = new Shape();
+  for (let angle of [0, PI / 2]) {
+    let i = b.p.length / 3;
+    for (let y of [0, 1])
+      for (let x of [0, 1])
+        b.pt(
+          [(x - 0.5) * 18 * cos(angle), y * 19.7 - 0.7, (x - 0.5) * 18 * sin(angle)],
+          [0, 1, 0],
+          x,
+          y,
+          [1, 1, 1],
+        );
+    b.ix.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+  }
+  let material = new T.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.22, side: T.DoubleSide });
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      "#include <normal_fragment_begin>\nnormal *= faceDirection;",
+    );
+  };
+  farTree = [b.geo(), material];
+  return farTree;
+}
+function patch(cx, cz, far = false) {
   let x0 = cx * C,
     z0 = cz * C,
     g = new T.Group(),
@@ -73,15 +120,18 @@ function patch(cx, cz) {
       a = r() * tau,
       s = 0.68 + r() * 0.67;
     let color = new T.Color().setHSL(0.137 + r() * 0.11, 0.2 + r() * 0.36, 0.42 + r() * 0.35);
-    trunks.push({ x, y, z, r: (garden ? 0.2 : 0.31) * s, type, a, s, idx: i });
-    trees[type].push([x, y, z, a, s, color, s * (0.85 + r() * 0.28)]);
+    let height = s * (0.85 + r() * 0.28);
+    trunks.push({ x, y, z, r: (garden ? 0.2 : 0.31) * s, type, a, s, height, idx: i });
+    trees[type].push([x, y, z, a, s, color, height]);
   }
   const elevs = [],
     uvs = [],
     indices = [],
     land = [];
-  for (let j = 0; j <= C; j++)
-    for (let i = 0; i <= C; i++) {
+  const step = far ? 4 : 1,
+    cols = C / step;
+  for (let j = 0; j <= C; j += step)
+    for (let i = 0; i <= C; i += step) {
       let x = x0 + i,
         z = z0 + j,
         k = region(x, z),
@@ -96,8 +146,27 @@ function patch(cx, cz) {
       elevs.push(x, y, z);
       uvs.push(x / 3.7, z / 3.7);
       land.push(d, [3, 9].includes(k) ? 0.68 : k === 4 ? 0.4 : 0.08, ao);
-      if (i && j) indices.push(n - C - 2, n - 1, n, n - C - 2, n, n - C - 1);
+      if (i && j) indices.push(n - cols - 2, n - 1, n, n - cols - 2, n, n - cols - 1);
     }
+  if (far) {
+    // Skirts cover differences at transitions to the metre grid.
+    let side = cols + 1;
+    for (let j = 0; j < cols; j++)
+      for (let [a, b] of [
+        [j, j + 1],
+        [(j + 1) * side - 1, (j + 2) * side - 1],
+        [side * side - 1 - j, side * side - 2 - j],
+        [(j + 1) * side, j * side],
+      ]) {
+        let n = elevs.length / 3;
+        for (let k of [a, b]) {
+          elevs.push(elevs[k * 3], elevs[k * 3 + 1] - 3, elevs[k * 3 + 2]);
+          uvs.push(uvs[k * 2], uvs[k * 2 + 1]);
+          land.push(10, 0.4, 0.75);
+        }
+        indices.push(a, b, n, b, n + 1, n);
+      }
+  }
   let geo = new T.BufferGeometry();
   for (let [k, arr, l] of [
     ["position", elevs, 3],
@@ -107,6 +176,18 @@ function patch(cx, cz) {
     geo.setAttribute(k, new T.Float32BufferAttribute(arr, l));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  // Use the continuous height field for normals at shared tile edges.
+  let normals = geo.attributes.normal;
+  for (let j = 0; j <= cols; j++)
+    for (let i = 0; i <= cols; i++) {
+      if (i && j && i !== cols && j !== cols) continue;
+      let x = x0 + i * step,
+        z = z0 + j * step;
+      let dx = elevation(x - 1, z) - elevation(x + 1, z),
+        dz = elevation(x, z - 1) - elevation(x, z + 1);
+      let scale = 1 / sqrt(dx * dx + 4 + dz * dz);
+      normals.setXYZ(j * (cols + 1) + i, dx * scale, 2 * scale, dz * scale);
+    }
   let mesh = add(g, geo, ground);
   mesh.castShadow = false;
   let o = {
@@ -118,6 +199,7 @@ function patch(cx, cz) {
     brush,
     geo,
     lod: -1,
+    far,
     near: null,
     woods: null,
     items: [],
@@ -187,6 +269,14 @@ function removeGroup(g) {
 }
 function changeLOD(o, level) {
   if (level === o.lod) return;
+  if (level === 3) {
+    let arr = o.trees.flatMap((list, i) =>
+      list.map(([x, y, z, a, s, c, h]) => [x, y, z, a, s * (i >= 5 ? 0.56 : 1), c, h * (i >= 5 ? 0.36 : 1)]),
+    );
+    if (arr.length) instances(o.g, ...distantTree(), arr);
+    o.lod = level;
+    return;
+  }
   if (level === 0 && !o.near) detail(o);
   if (level !== 0 && o.near) {
     removeGroup(o.near);
@@ -231,12 +321,18 @@ function stream(force = false) {
   let changed = 0;
   for (let [a, i, j] of near) {
     let key = i + "_" + j,
-      level = a < 49 ? 0 : a < 68 ? 1 : 2;
+      level = a < 49 ? 0 : a < 68 ? 1 : a < 170 ? 2 : 3;
     let o = chunks.get(key);
     if (o && o.lod === level) continue;
-    if (!force && changed >= 3) break;
+    if (!force && changed >= (level === 3 ? 20 : 4)) break;
+    if (o && o.far !== (level === 3)) {
+      removeGroup(o.g);
+      o.geo.dispose();
+      chunks.delete(key);
+      o = null;
+    }
     if (!o) {
-      o = patch(i, j);
+      o = patch(i, j, level === 3);
       chunks.set(key, o);
     }
     changeLOD(o, level);
@@ -248,7 +344,7 @@ function stream(force = false) {
       o.geo.dispose();
       chunks.delete(key);
     }
-  if (force || changed < 3) lastStream = { x, z };
+  lastStream = force || changed < 4 ? { x, z } : null;
   harvest.length = bushes.length = colliders.length = 0;
   for (let o of chunks.values())
     if (o.lod === 0) {

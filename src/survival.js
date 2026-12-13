@@ -13,6 +13,7 @@ let sleeping = 0,
   trialDelay = 0,
   eye = 1.61;
 function hurt(hp, reason, injure = false) {
+  if (creative()) return;
   if (dead) return;
   let p = player;
   p.hp = max(0, p.hp - hp * [0.68, 1, 1.34][world.level]);
@@ -24,6 +25,7 @@ function hurt(hp, reason, injure = false) {
   if (!p.hp) die(reason);
 }
 function die(reason) {
+  if (creative()) return;
   if (dead) return;
   dead = true;
   playing = false;
@@ -63,7 +65,7 @@ function climate(dt) {
         [0, 0, 1, 1, 2, 3, 7, 8],
         [0, 1, 1, 2, 3, 4, 5, 6, 7, 8],
         [0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 6],
-      ][w.level],
+      ][creative() ? 1 : w.level],
     );
   }
   let a = weatherList[w.weather];
@@ -136,7 +138,7 @@ function organism(dt, minutes, active) {
       toast("Фонарь разрядился");
     }
   }
-  if (sleeping) p.st = 100;
+  if (sleeping) p.st = STAMINA;
 }
 function passTime(dt, mins, active) {
   let w = world,
@@ -144,6 +146,19 @@ function passTime(dt, mins, active) {
   w.minutes += mins;
   if (floor(old / 1440) < floor(w.minutes / 1440)) stats.nights++;
   climate(sleeping ? mins * 0.24 : dt);
+  if (creative()) {
+    Object.assign(player, {
+      hp: 100,
+      st: STAMINA,
+      food: 100,
+      water: 100,
+      temp: 36.6,
+      tired: 0,
+      wet: 0,
+      charge: 720,
+    });
+    return;
+  }
   organism(dt, mins, active);
   spoil(mins);
   for (let b of w.builds) b.hp = max(0, b.hp - mins * (0.003 + w.rain * 0.008));
@@ -157,6 +172,11 @@ function passTime(dt, mins, active) {
   }
 }
 function beginTask(name, time, done, cost) {
+  if (creative()) {
+    done();
+    sound("place_node");
+    return;
+  }
   task = { name, time, left: time, done, cost };
   sound("dig_choppy", 0.55);
 }
@@ -174,6 +194,7 @@ function sleepFor(h) {
   keys = {};
 }
 function danger(type) {
+  if (creative()) return;
   if (type === "swamp" && waterAt(safePoint.x, safePoint.z)) {
     let p = ponds[1];
     safePoint = { x: p.x - 25, z: p.z };
@@ -204,6 +225,8 @@ function resolveTrial(ok) {
 let slowGround = false,
   exhausted = false;
 function movement(dt) {
+  if (trial?.tree || player.perch) return tickTree(dt);
+  if (creative() && player.flying) return flyMove(dt);
   let p = player,
     x = p.x,
     z = p.z,
@@ -231,7 +254,7 @@ function movement(dt) {
   slowGround = rough < 0.8;
   let injury = p.injury === "Ушиб" ? 0.9 : p.injury === "Растяжение" ? 0.77 : p.injury ? 0.58 : 1;
   let speed =
-    (swim ? 1.74 : running ? 6.65 : crouch ? 1.27 : 3.18) *
+    (swim ? 1.74 : 1.15 * (running ? 6.65 : crouch ? 1.27 : 3.18)) *
     (p.load ? 0.58 : 1) *
     (swim ? 1 : depth > 0.1 ? 0.54 : rough) *
     (1 - 0.16 * world.wet) *
@@ -252,7 +275,7 @@ function movement(dt) {
     (move ? (slowGround ? 1.36 : 0) + min(4, climb * 4.6) + (p.load ? 1.4 : 0) : 0);
   let regen =
     (running || swim ? 0 : move ? 3.1 : 9) * (p.food < 20 || p.water < 20 ? 0.34 : 1) * (1 - p.tired * 0.0069);
-  p.st = clamp(p.st + dt * (regen - expense * [0.7, 1, 1.25][world.level]), 0, 100);
+  p.st = creative() ? STAMINA : clamp(p.st + dt * (regen - expense * [0.7, 1, 1.25][world.level]), 0, STAMINA);
   if (swim && p.st <= 0) hurt(11 * dt, "Не хватило сил доплыть");
   velocity.lerp(wish.multiplyScalar(speed), 1 - exp(-dt * 11));
   if (task || trial) velocity.setScalar(0);
@@ -307,9 +330,9 @@ function movement(dt) {
 function viewpoint(dt) {
   let p = player,
     home = !playing;
-  eye = mix(eye, sitting ? 1.12 : crouch ? 1.02 : 1.63, 1 - exp(-dt * 15));
+  eye = mix(eye, sitting || player.perch ? 1.12 : crouch ? 1.02 : 1.63, 1 - exp(-dt * 15));
   let bob = home || !landed ? 0 : settings.bob * sin(stride * 4.25) * min(0.079, velocity.length() * 0.017);
-  let shake = trial ? settings.fx * 0.032 : 0;
+  let shake = trial ? settings.fx * (trial.tree ? 0.008 : 0.032) : 0;
   camera.position.set(p.x, p.y + (home ? 1.59 : eye) + bob + shake * sin(now * 47), p.z);
   camera.rotation.set(
     home ? 0.073 : p.pitch + shake * sin(now * 41),

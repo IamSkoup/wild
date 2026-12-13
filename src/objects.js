@@ -372,7 +372,7 @@ function pickup(o) {
 let lastHeld = "-",
   reach = 0;
 function hands(dt, bob) {
-  let t = player.load?.t || activeItem || (player.light ? "torch" : ""),
+  let t = trial?.tree ? "" : player.load?.t || activeItem || (player.light ? "torch" : ""),
     large = !!player.load,
     map = t === "map" || t === "paper";
   if (t === "watch" && hands.minute !== clockString()) {

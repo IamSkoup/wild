@@ -125,7 +125,7 @@ function inventory() {
     "<span>" +
     weight().toFixed(1) +
     " / " +
-    limit() +
+    (creative() ? "∞" : limit()) +
     ' кг</span></div><div class="grid">' +
     Array.from({ length: slots() }, (_, i) => slot(p.inv[i], i)).join("") +
     "</div>";
@@ -162,7 +162,7 @@ function inventory() {
         ["Усталость", "tired"],
         ["Влажность", "wet"],
       ]
-        .map(([n, k]) => metric(n, Math.round(p[k]) + "%"))
+        .map(([n, k]) => metric(n, k === "st" ? Math.ceil(p.st) + " / " + STAMINA : Math.round(p[k]) + "%"))
         .join("") +
       metric("Температура", p.temp.toFixed(1) + " °C") +
       metric("Травмы", p.injury || "Нет") +
@@ -173,6 +173,7 @@ function inventory() {
   );
 }
 function ingredients(c) {
+  if (creative()) return "<span class=yes>Без затрат</span>";
   return Object.entries(c)
     .map(
       ([t, n]) =>
@@ -189,6 +190,7 @@ function ingredients(c) {
     .join(" · ");
 }
 function recipeMenu() {
+  if (creative()) return resourceMenu();
   panel(
     "craft",
     "Создание предметов",
@@ -235,8 +237,8 @@ function buildMenu() {
             "',reinforced)\"><div><b>" +
             plans[t][0] +
             "</b> · " +
-            plans[t][2] +
-            " с<p>" +
+            (creative() ? "сразу" : plans[t][2] + " с") +
+            "<p>" +
             ingredients(costOf(t, reinforced)) +
             "</p></div></button>",
         )
@@ -253,7 +255,7 @@ function manage(b) {
     plans[b.t][0],
     metric("Прочность", Math.ceil(b.hp) + " / " + (b.reinforced ? 180 : 100)) +
       '<div class="actions">' +
-      btn("Починить · 1 ветка", "repair(managing)") +
+      btn(creative() ? "Починить" : "Починить · 1 ветка", "repair(managing)") +
       btn("Разобрать", "dismantle(managing)") +
       "</div>",
     true,
@@ -292,15 +294,41 @@ function hud() {
     ["water", "#9bc7d7"],
     ["st", "#bdce91"],
   ]
-    .map(([k, c]) => '<span class="vital" style="--v:' + c + ";--n:" + p[k] + '">' + svg(k) + "</span>")
+    .map(
+      ([k, c]) =>
+        '<span class="vital" style="--v:' +
+        c +
+        ";--n:" +
+        (k === "st" ? (100 * p.st) / STAMINA : p[k]) +
+        '">' +
+        svg(k) +
+        "</span>",
+    )
     .join("");
   $("#readout").innerHTML =
+    (creative()
+      ? "Креатив · " +
+        keyLabel("catalog") +
+        " вещи · " +
+        keyLabel("fly") +
+        (p.flying ? " приземлиться" : " полёт") +
+        "<br>" +
+        (p.flying
+          ? keyLabel("jump") +
+            " ↑  " +
+            keyLabel("manage") +
+            " ↓  · " +
+            Math.round(p.y - elevation(p.x, p.z)) +
+            " м<br>"
+          : "")
+      : "") +
     (p.injury ? p.injury + "<br>" : "") +
     (activeItem === "watch" ? clockString() + " · " + weatherNames[world.weather] : "") +
     (p.load ? items[p.load.t].name + " · " + keyLabel("drop") : "");
   $("#aim").hidden = ["map", "paper", "binocular"].includes(activeItem);
   let msg = "";
   if (sleeping) msg = "Сон · " + clockString() + " · Esc для пробуждения" + progress(1 - sleeping / napTotal);
+  else if (trial?.tree) msg = treeHUD();
   else if (trial)
     msg =
       hint(
@@ -320,6 +348,7 @@ function hud() {
       " " +
       hint("snap", autoSnap ? "Привязка вкл." : "Свободно") +
       "  ·  Esc";
+  else if (p.perch) msg = hint("use", "Спуститься · " + (p.y - p.perch.base.y).toFixed(1) + " м");
   else if (focusObj)
     msg = hint("use", focusObj.text) + (focusObj.manage ? "  " + hint("manage", "Осмотреть") : "");
   else if (!document.pointerLockElement && !dragging && !activeItem) msg = "Щёлкните для обзора мышью";

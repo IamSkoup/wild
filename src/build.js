@@ -57,7 +57,12 @@ function hitbox(b, x, y, z, w, h, d) {
 }
 function blocked(x, z, y, skip = null) {
   for (let t of colliders)
-    if (abs(x - t.x) < 1 && abs(z - t.z) < 1 && (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 0.25) ** 2)
+    if (
+      t !== skip &&
+      abs(x - t.x) < 1 &&
+      abs(z - t.z) < 1 &&
+      (t.x - x) ** 2 + (t.z - z) ** 2 < (t.r + 0.25) ** 2
+    )
       return true;
   for (let q of walls)
     if (
@@ -469,7 +474,7 @@ function construct() {
   if (!ghost.ok) return toast(ghost.reason);
   let b = ghost.b,
     c = costOf(b.t, b.reinforced);
-  if (!pay(c)) return toast("Не хватает материалов");
+  if (!creative() && !pay(c)) return toast("Не хватает материалов");
   cancelGhost();
   beginTask(
     plans[b.t][0],
@@ -485,7 +490,7 @@ function construct() {
 }
 function repair(b) {
   if (b.hp >= (b.reinforced ? 180 : 100) - 0.01) return toast("Ремонт не требуется");
-  if (!pay({ stick: 1 })) return toast("Нужна ветка");
+  if (!creative() && !pay({ stick: 1 })) return toast("Нужна ветка");
   b.hp = b.reinforced ? 180 : 100;
   manage(b);
   sound("dig_choppy");
@@ -496,7 +501,7 @@ function dismantle(b) {
   world.builds.splice(world.builds.indexOf(b), 1);
   rebuild();
   for (let [t, n] of Object.entries(costOf(b.t, b.reinforced)))
-    if (n >= 2) give(stack(t, floor(n * 0.55)), true);
+    if (!creative() && n >= 2) give(stack(t, floor(n * 0.55)), true);
   sound("dig_choppy");
   resume();
 }

@@ -84,6 +84,7 @@ function sway(m, f, grass = false) {
   m.customProgramCacheKey = () => "" + f + grass;
   return m;
 }
+const climbSites = [];
 let foliage = [],
   templates = [],
   clumps = [],
@@ -128,6 +129,7 @@ function treesInit() {
       let a = i * 1.047 + r() * 0.5;
       b.limb(V(0, 0.52, 0), V(cos(a) * R * 4, -0.16, sin(a) * R * 4), R * 0.76, 0.04);
     }
+    climbSites[type] = [];
     for (let i = 0; i < 19; i++) {
       let k = (apple ? 2 : 2) + floor((i * 7) / 19),
         a = i * 2.4 + r() * 0.6,
@@ -139,6 +141,8 @@ function treesInit() {
           .lerp(end, 0.48)
           .add(V(0.18, r() * 1.03 - 0.63, 0.11));
       let width = R * (0.45 - 0.024 * k);
+      if (k === 3 || k === 4)
+        climbSites[type].push({ seat: base.clone().lerp(mid, 0.72), trunk: base.clone() });
       b.limb(base, mid, width, width * 0.67);
       b.limb(mid, end, width * 0.67, 0.018, 5);
       for (let j = -1; j <= 1; j++) {

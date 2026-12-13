@@ -99,9 +99,11 @@ function count(t) {
   return player.inv.reduce((n, o) => n + (o?.t === t ? o.n : 0), player.load?.t === t ? 1 : 0);
 }
 function limit() {
+  if (creative()) return Infinity;
   return player.gear.pack ? 31 : player.gear.pouch ? 22 : 18;
 }
 function slots() {
+  if (creative()) return max(48, 6 * Math.ceil((player.inv.length + 1) / 6));
   return player.gear.pack ? 30 : player.gear.pouch ? 22 : 18;
 }
 function weight() {
@@ -231,6 +233,7 @@ function useItem(i) {
 }
 function lightSwitch() {
   if (!count("torch")) return toast("Нужен фонарик");
+  if (creative()) player.charge = 720;
   if (player.charge <= 0) {
     if (!pay({ battery: 1 })) return toast("Нужны батарейки");
     player.charge = 720;
@@ -252,6 +255,11 @@ function spoil(dt) {
     for (let o of array) if (o && perish[o.t]) o.q = max(0, o.q - (100 * dt) / perish[o.t]);
 }
 function craft(i) {
+  if (creative()) {
+    let [t, n] = recipes[i];
+    if (give(stack(t, n))) resume();
+    return;
+  }
   let [t, n, cost, time, , station, tool] = recipes[i];
   if (station && !nearBuild(station)) return toast("Подойдите к объекту «" + plans[station][0] + "»");
   let kit = player.inv.find((o) => o?.t === "kit");

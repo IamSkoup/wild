@@ -27,6 +27,7 @@ const metric = (s, v) => '<div class="metric"><span>' + s + "</span><b>" + v + "
 const tag = (t) => '<div class="mono">' + t + "</div>";
 const imageTag = (t) => '<img draggable="false" src="' + icons[t] + '" alt="">';
 function screenSet(mode, html, cls = "modal") {
+  if (screenMode === "options" && mode !== "options") applyGraphics();
   screenMode = mode;
   keys = {};
   bindKey = "";
@@ -71,7 +72,16 @@ function home() {
   previous = "home";
   document.body.className = "";
   let list = [
-    ["play", "Продолжить", "continueGame()"],
+    ["play", saved?.level === 3 ? "Продолжить · Креатив" : "Продолжить", "continueGame()"],
+    ...(creativeSave && survivalSave
+      ? [
+          [
+            "play",
+            saved?.level === 3 ? "Продолжить поход" : "Продолжить · Креатив",
+            "continueGame(" + (saved?.level !== 3) + ")",
+          ],
+        ]
+      : []),
     ["new", "Новая игра", "newGame()"],
     ["settings", "Настройки", "options()"],
     ["stats", "Статистика", "historyPanel()"],
@@ -121,6 +131,11 @@ function newGame() {
     "Спокойные прогулки, больше припасов, мягкая погода.",
     "Умеренный расход сил и переменчивая погода.",
     "Меньше находок, чаще непогода, опаснее травмы.",
+    "Полёт (" +
+      keyLabel("fly") +
+      "), каталог вещей (" +
+      keyLabel("catalog") +
+      "), неуязвимость. Отдельное сохранение.",
   ];
   panel(
     "new",
@@ -143,11 +158,15 @@ function newGame() {
   );
 }
 function confirmNew(i) {
-  if (!saved) return startGame(i);
+  if (!(i === 3 ? creativeSave : survivalSave)) return startGame(i);
   panel(
     "confirm",
     "Начать заново?",
-    '<p>Текущее прохождение, постройки и припасы будут потеряны. Рекорды сохранятся.</p><div class="actions">' +
+    "<p>Будет заменено сохранение " +
+      (i === 3
+        ? "«Креатива». Ваш поход сохранится."
+        : "режима выживания. Мир «Креатива» и рекорды сохранятся.") +
+      '</p><div class="actions">' +
       btn("Отмена", "newGame()") +
       btn("Начать заново", "startGame(" + i + ")", true) +
       "</div>",
@@ -169,6 +188,7 @@ function pause() {
     '<div class="scroll stack">' +
       tag(difficulties[world.level] + "  /  День " + (1 + floor(world.minutes / 1440))) +
       btn("Продолжить", "resume()", true) +
+      (creative() && !trial && !ghost ? btn("Креатив · Ресурсы", "resourceMenu()") : "") +
       btn("Настройки", "options()") +
       btn("Статистика", "historyPanel()") +
       btn("Управление", "options(1)") +
@@ -259,73 +279,52 @@ function options(tab = 0) {
   let fields = [
     [
       ["preset", "Качество", "Низкое|Среднее|Высокое|Ультра|Своё"],
-      ["scale", "Разрешение рендеринга", 0.5, 1.4, 0.05],
+      ["scale", "Разрешение рендеринга", 0.5, 1.4, 0.01],
       ["texture", "Качество текстур · фильтрация", 1, 12, 1],
       ["shadow", "Тени", "Выкл.|1024|2048|4096"],
-      ["range", "Дальность, м", 68, 220, 4],
+      ["range", "Дальность, м", 68, 600, 1],
       ["density", "Густота травы и кустов", 0.35, 1.5, 0.05],
       ["water", "Отражения", "Выкл.|Средние|Высокие"],
-      ["rays", "Солнечные лучи", 0, 1.5, 0.05],
+      ["rays", "Солнечные лучи", 0, 1.5, 0.01],
       ["aa", "Сглаживание", "Выкл.|MSAA 4×"],
       ["fps", "Предел кадров в секунду", 30, 144, 6],
     ],
     [
       ["mouse", "Чувствительность мыши", 0.2, 3, 0.05],
       ["fov", "Угол обзора", 55, 108, 1],
-      ["bob", "Покачивание", 0, 1, 0.05],
-      ["fx", "Интенсивность эффектов", 0, 1, 0.05],
+      ["bob", "Покачивание", 0, 1, 0.01],
+      ["fx", "Интенсивность эффектов", 0, 1, 0.01],
     ],
     [
-      ["volume", "Общая громкость", 0, 1, 0.05],
-      ["nature", "Окружение", 0, 1, 0.05],
-      ["actions", "Действия", 0, 1, 0.05],
-      ["fauna", "Животные", 0, 1, 0.05],
+      ["volume", "Общая громкость", 0, 1, 0.01],
+      ["nature", "Окружение", 0, 1, 0.01],
+      ["actions", "Действия", 0, 1, 0.01],
+      ["fauna", "Животные", 0, 1, 0.01],
     ],
     [["day", "Длительность суток, минут", 15, 180, 5]],
   ][tab];
   let html = fields
-    .map(
-      ([k, label, a, b, s]) =>
-        '<label class="field">' +
-        label +
-        (b
-          ? '<div class="row"><input type="range" min="' +
-            a +
-            '" max="' +
-            b +
-            '" step="' +
-            s +
-            '" value="' +
-            settings[k] +
-            '" oninput="this.nextElementSibling.value=this.value;changeSetting(\'' +
-            k +
-            "',+this.value,false)\" onchange=\"changeSetting('" +
-            k +
-            "',+this.value,true)\"><output>" +
-            settings[k] +
-            "</output></div>"
-          : "<select onchange=\"changeSetting('" +
-            k +
-            "',+this.value,true)\">" +
-            a
-              .split("|")
-              .map(
-                (v, i) =>
-                  "<option " +
-                  (i === settings[k] ? "selected " : "") +
-                  'value="' +
-                  i +
-                  '" ' +
-                  (k === "preset" && i === 4 ? "disabled" : "") +
-                  ">" +
-                  v +
-                  "</option>",
-              )
-              .join("") +
-            "</select>") +
-        "</label>",
-    )
+    .map(([k, label, a, b, step]) => {
+      const value = settings[k];
+      const row = b
+        ? `<div class="adjust">
+ <button type="button" aria-label="Уменьшить · ${label}" data-shift="-1">−</button>
+ <input type="range" aria-label="${label}" min="${a}" max="${b}" step="${step}" value="${value}">
+ <button type="button" aria-label="Увеличить · ${label}" data-shift="1">+</button>
+ <input type="number" aria-label="${label} · число" min="${a}" max="${b}" step="${step}" value="${value}">
+ </div>`
+        : `<select aria-label="${label}" onchange="changeSetting('${k}',+this.value)">${a
+            .split("|")
+            .map(
+              (v, i) =>
+                `<option value="${i}" ${value === i ? "selected" : ""} ${k === "preset" && i === 4 ? "disabled" : ""}>${v}</option>`,
+            )
+            .join("")}</select>`;
+      return `<div class="field" data-key="${k}"><span>${label}</span>${row}</div>`;
+    })
     .join("");
+  if (tab === 0)
+    html += '<p class="set-note">Дальность до 600 м. Изменения графики применяются при выходе из настроек.</p>';
   if (tab === 0) html += '<div class="field">Полноэкранный режим' + btn("Переключить", "full()") + "</div>";
   if (tab === 1)
     html +=
@@ -363,21 +362,82 @@ function options(tab = 0) {
       "</div>" +
       btn("Готово", "backMenu()", true),
   );
+  for (const group of screenEl.querySelectorAll(".adjust")) wireSlider(group);
 }
-function changeSetting(k, v, commit) {
-  settings[k] = v;
+const pendingGraphics = new Set();
+function changeSetting(k, v) {
   if (k === "preset") {
     Object.assign(settings, presets[v]);
+    settings.preset = v;
+    pendingGraphics.add(k);
     options(0);
-  } else if (k in presets[0]) settings.preset = 4;
-  if (commit && k in { ...presets[0], preset: 1 }) {
-    quality();
-    if (["density", "range", "preset"].includes(k)) {
-      clearChunks();
-      stream(true);
+  } else {
+    settings[k] = v;
+    if (k in presets[0]) {
+      pendingGraphics.add(k);
+      settings.preset = 4;
+      let el = $('[data-key="preset"] select');
+      if (el) el.value = "4";
     }
-    let s = $(".field select");
-    if (s) s.value = settings.preset;
   }
   saveSettings();
+}
+function applyGraphics() {
+  if (!pendingGraphics.size) return;
+  if (["scale", "aa", "texture", "shadow", "preset"].some((k) => pendingGraphics.has(k))) quality();
+  if (["density", "preset"].some((k) => pendingGraphics.has(k))) clearChunks();
+  lastStream = null;
+  stream(true);
+  pendingGraphics.clear();
+}
+function wireSlider(group) {
+  const key = group.parentElement.dataset.key,
+    [bar, num] = group.querySelectorAll("input");
+  function update() {
+    num.value = bar.value;
+    if (settings[key] !== bar.valueAsNumber) changeSetting(key, bar.valueAsNumber);
+  }
+  bar.oninput = update;
+  bar.onchange = update;
+  num.oninput = () => {
+    if (num.validity.valid && Number.isFinite(num.valueAsNumber)) {
+      bar.value = num.value;
+      if (bar.valueAsNumber !== settings[key]) changeSetting(key, bar.valueAsNumber);
+    }
+  };
+  num.onchange = () => {
+    if (Number.isFinite(num.valueAsNumber)) bar.value = num.value;
+    update();
+  };
+  num.onkeydown = (e) => {
+    if (e.key === "Enter") num.blur();
+  };
+  for (const b of group.querySelectorAll("button"))
+    b.onclick = () => {
+      bar.stepUp(+b.dataset.shift);
+      update();
+    };
+  // Keep control of the horizontal drag even if the pointer leaves the track.
+  function slide(e) {
+    const r = bar.getBoundingClientRect(),
+      f = clamp((e.clientX - r.left - 9) / (r.width - 18));
+    bar.value = +bar.min + f * (bar.max - bar.min);
+    update();
+  }
+  bar.onpointerdown = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    bar.focus({ preventScroll: true });
+    bar.setPointerCapture(e.pointerId);
+    slide(e);
+  };
+  bar.onpointermove = (e) => {
+    if (bar.hasPointerCapture(e.pointerId)) slide(e);
+  };
+  bar.onpointerup = (e) => {
+    if (bar.hasPointerCapture(e.pointerId)) {
+      slide(e);
+      bar.releasePointerCapture(e.pointerId);
+    }
+  };
 }

@@ -135,7 +135,12 @@ function animals(dt, skip = false) {
     o.cool -= dt;
     let panic = d < (bird ? 5 : t === "boar" ? 4 : 10) * (running ? 1.65 : crouch ? 0.63 : 1);
     let danger =
-      (t === "boar" || t === "wolf") && d < 4.6 && (o.hp < species[t][1] || (d < 2.65 && o.cool <= 0));
+      !creative() &&
+      !p.perch &&
+      !trial?.tree &&
+      (t === "boar" || t === "wolf") &&
+      d < 4.6 &&
+      (o.hp < species[t][1] || (d < 2.65 && o.cool <= 0));
     if (danger || panic) {
       if (o.state !== "flee" && o.state !== "charge" && o.cool <= 0) {
         let soundName = bird ? "craw" : t === "boar" ? "mobs_pig_angry" : t === "wolf" ? "wolves" : "grass";
@@ -181,7 +186,7 @@ function animals(dt, skip = false) {
 }
 function encounter(o) {
   if (player.st < 16) return toast("Мало выносливости");
-  player.st -= 16;
+  if (!creative()) player.st -= 16;
   reach = 1;
   o.hp--;
   sound("grass", 0.55, o);

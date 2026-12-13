@@ -1,6 +1,10 @@
 const $ = (s) => document.querySelector(s),
   V = (...a) => new T.Vector3(...a);
+const STAMINA = 300;
+const creative = () => world?.level === 3;
 const controls = {
+  fly: ["Креатив · полёт", "KeyV"],
+  catalog: ["Креатив · ресурсы", "KeyI"],
   up: ["Вперёд", "KeyW"],
   back: ["Назад", "KeyS"],
   left: ["Влево", "KeyA"],
@@ -45,8 +49,13 @@ let settings = {
   keys: { ...defaults },
   ...JSON.parse(localStorage.getItem("wk-options") || "{}"),
 };
+for (const [action, code] of Object.entries(defaults))
+  if (!settings.keys[action])
+    settings.keys[action] = Object.values(settings.keys).includes(code)
+      ? ["KeyJ", "KeyK", "KeyL", "KeyU", "KeyY", "KeyM"].find((c) => !Object.values(settings.keys).includes(c))
+      : code;
 const saveSettings = () => localStorage.setItem("wk-options", JSON.stringify(settings));
-const difficulties = ["Исследователь", "Выживание", "Дикая природа"];
+const difficulties = ["Исследователь", "Выживание", "Дикая природа", "Креатив"];
 const weatherNames = [
   "Ясно",
   "Переменная облачность",
@@ -69,6 +78,7 @@ const weatherList = [
   [0.51, 0, 0.14, 1],
   [0.53, 0, 1, 0.15],
 ];
+let survivalSave, creativeSave;
 let world,
   player,
   stats,
@@ -117,7 +127,10 @@ function makeWorld(level = 1, preview = false) {
       hp: 100,
       food: 87,
       water: 82,
-      st: 100,
+      st: STAMINA,
+      staminaCap: STAMINA,
+      flying: false,
+      perch: null,
       tired: 6,
       temp: 36.6,
       wet: 0,
@@ -137,6 +150,7 @@ function makeWorld(level = 1, preview = false) {
     n: [1, 1, 1, 1, 4, 3, 3, 2][i],
     q: 100,
   }));
+  if (level === 3) Object.assign(w.player, { food: 100, water: 100, tired: 0, charge: 720 });
   if (level === 0)
     w.player.inv.push({ t: "pack", n: 1, q: 100 }, { t: "rope", n: 3, q: 100 }, { t: "kit", n: 1, q: 100 });
   return w;
@@ -144,6 +158,10 @@ function makeWorld(level = 1, preview = false) {
 function activate(w) {
   world = w;
   player = w.player;
+  if (player.staminaCap !== STAMINA) {
+    player.st = clamp(player.st / (player.staminaCap || 100)) * STAMINA;
+    player.staminaCap = STAMINA;
+  }
   stats = w.stats;
   safePoint = { ...player };
   task = trial = storage = null;
@@ -160,27 +178,41 @@ function openDB() {
     req.onerror = () => resolve(null);
     req.onsuccess = () => {
       db = req.result;
-      let q = db.transaction("forest").objectStore("forest").get("run");
-      q.onsuccess = () => resolve(q.result);
-      q.onerror = () => resolve(null);
+      let tx = db.transaction("forest"),
+        os = tx.objectStore("forest");
+      let run = os.get("run"),
+        free = os.get("creative");
+      tx.oncomplete = () => {
+        survivalSave = run.result;
+        creativeSave = free.result;
+        resolve();
+      };
+      tx.onabort = () => resolve();
     };
   });
 }
 function persist(w) {
+  let free = (w || world).level === 3,
+    key = free ? "creative" : "run",
+    backup = free ? "wk-creative-backup" : "wk-backup";
   saved = w ? structuredClone(w) : null;
+  if (free) creativeSave = saved;
+  else survivalSave = saved;
+  if (!saved) saved = creativeSave || survivalSave;
+  localStorage.setItem("wk-recent", saved?.level === 3 ? "creative" : "run");
   if (!db) {
-    localStorage.setItem("wk-backup", JSON.stringify(w));
+    localStorage.setItem(backup, JSON.stringify(w));
     return;
   }
   let tx = db.transaction("forest", "readwrite"),
     os = tx.objectStore("forest");
-  if (w) os.put(w, "run");
-  else os.delete("run");
+  if (w) os.put(w, key);
+  else os.delete(key);
   tx.onabort = () => {
-    localStorage.setItem("wk-backup", JSON.stringify(w));
+    localStorage.setItem(backup, JSON.stringify(w));
     toast("Создана резервная копия в браузере");
   };
-  tx.oncomplete = () => localStorage.removeItem("wk-backup");
+  tx.oncomplete = () => localStorage.removeItem(backup);
 }
 function save() {
   if (!dead && playing) {
@@ -197,7 +229,11 @@ const id = () => ++world.uid;
 const daylight = () => smooth(-0.18, 0.27, sin((world.minutes / 720 - 0.25) * PI));
 const keyLabel = (k) =>
   settings.keys[k]
-    ?.replace("Key", "")
+    ?.replace("ArrowLeft", "←")
+    .replace("ArrowRight", "→")
+    .replace("ArrowDown", "↓")
+    .replace("ArrowUp", "↑")
+    .replace("Key", "")
     .replace("Digit", "")
     .replace("Left", "")
     .replace("Control", "Ctrl")

@@ -1,5 +1,5 @@
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(73, 1, 0.035, 460);
+  camera = new T.PerspectiveCamera(73, 1, 0.035, 900);
 const canvas = $("#view"),
   renderer = new T.WebGLRenderer({ canvas, powerPreference: "high-performance", antialias: false });
 scene.add(camera);
@@ -104,7 +104,7 @@ const skyU = {
   t: animTime,
 };
 const sky = new T.Mesh(
-  new T.SphereGeometry(360, 48, 24),
+  new T.SphereGeometry(800, 48, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -223,7 +223,7 @@ function lighting(dt) {
     .set(0x182136)
     .lerp(new T.Color(0xffe8c4).lerp(new T.Color(0xc8ddf2), smooth(0.08, 0.8, dir.y)), day)
     .lerp(new T.Color(0x9aa2a6), cloud * day);
-  scene.fog.density = 1.84 / settings.range + world.mist * 0.044 + 0.005 * (1 - smooth(0.0, 0.55, abs(dir.y)));
+  scene.fog.density = (1.84 + 0.7 * (1 - smooth(0.0, 0.55, abs(dir.y)))) / settings.range + world.mist * 0.044;
   if (underwater) {
     scene.fog.color.set(0x285348);
     scene.fog.density = 0.19;
@@ -233,7 +233,7 @@ function lighting(dt) {
   post.rays.value =
     p.z < 1 ? settings.rays * day * (1 - cloud) * (1 - smooth(0.84, 1.32, max(abs(p.x), abs(p.y)))) : 0;
   post.dive.value = underwater ? 1 : 0;
-  post.hurt.value = (trial ? 1 : clamp((69 - player.hp) / 54)) * settings.fx;
+  post.hurt.value = (trial ? (trial.tree ? 0.36 : 1) : clamp((69 - player.hp) / 54)) * settings.fx;
   post.blur.value = max(clamp((28 - player.hp) / 25), clamp((player.tired - 87) / 19)) * settings.fx;
   post.sleepy.value = clamp((player.tired - 72) / 28) * (0.66 + 0.34 * sin(now * 1.6)) * settings.fx;
   post.cold.value = clamp((36.6 - player.temp) / 3, -1, 1) * settings.fx;
