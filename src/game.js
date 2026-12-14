@@ -3,7 +3,16 @@ let dragging = false,
   saveAt = 0,
   quickTo = 0;
 function resetScene() {
+  rangeFactor = 1;
+  photoMode = null;
+  post.exposure.value = 1;
+  post.aperture.value = 0;
+  fishing = null;
+  clearFolk();
+  settings.day = world.day;
   focusObj = null;
+  doorAngle = world.door ? PI / 2 : 0;
+  hangPhoto();
   clearChunks();
   rebuild();
   refreshDrops();
@@ -27,16 +36,42 @@ function resetScene() {
   protection();
   viewpoint(0.01);
 }
-function startGame(level) {
-  activate(makeWorld(level));
+function startGame(level, opts = {}) {
+  let w = makeWorld(level);
+  Object.assign(
+    w,
+    { slot: newSlot(), title: difficulties[level] + " · " + (saves.size + 1), story: level === 3 ? 0 : 1 },
+    opts,
+  );
+  initFurniture(w);
+  initFolk(w);
+  w.minutes = w.story ? 987 : 509;
+  w.changeAt = w.minutes + 185;
+  if (w.story) Object.assign(w.player, { x: 954, z: 188, y: 13.25, yaw: 1.95 });
+  for (let [t, n] of [
+    ["compass", 1],
+    ["torch", 1],
+    ["battery", 1],
+    ["water", 2],
+    ["bread", 2],
+    ["stick", 4],
+    ["fiber", 3],
+    ["coat", 1],
+  ])
+    insert(w.player.inv, stack(t, n), 18);
+  if (!w.story) insert(w.player.inv, stack("map"), 18);
+  if (w.season === 3) w.player.gear.coat = 1;
+  activate(w);
   playing = true;
   resetScene();
+  if (world.story === 1) arrive(0.001);
+  siteTick();
+  lighting(0);
   persist(world);
   resume();
   saveAt = now + 12;
 }
-function continueGame(free = null) {
-  if (free !== null) saved = free ? creativeSave : survivalSave;
+function continueGame() {
   if (!saved) return;
   activate(structuredClone(saved));
   playing = true;
@@ -45,6 +80,7 @@ function continueGame(free = null) {
   saveAt = now + 12;
 }
 function lock() {
+  lockTime = performance.now();
   if (!document.pointerLockElement) {
     try {
       canvas.requestPointerLock()?.catch(() => {});
@@ -81,7 +117,9 @@ function occluded(x, y, z) {
   return false;
 }
 function interactTarget() {
-  if (player.perch || player.flying || trial?.tree) return null;
+  if (photoMode || world.ride || player.perch || player.flying || trial?.tree) return null;
+  if (fishing || dist(pier, player) < 3.6)
+    return { text: fishing ? "Подсечь" : "Рыбачить с причала", act: castLine };
   if (["map", "paper", "binocular"].includes(activeItem) && !player.load) return null;
   let p = player,
     dir = camera.getWorldDirection(V()),
@@ -91,12 +129,14 @@ function interactTarget() {
     let diff = V(x, y, z).sub(camera.position),
       d = diff.length();
     if (d > range) return;
+    if (manage && occluded(x, y, z) && d > 2.7) return;
     let dot = dir.dot(diff.normalize()),
       score = (1 - dot) * 3.1 + d * 0.16;
     if ((dot < cone && d > 1.15) || score >= best) return;
     best = score;
     chosen = { text: label, act, manage };
   }
+  interactJourney(consider);
   for (let set of [harvest, drops])
     for (let o of set)
       if (
@@ -139,6 +179,8 @@ function interactTarget() {
     if (dist(b, p) > 4) continue;
     let label =
       {
+        tent: "Отдохнуть",
+        chair: "Сесть",
         seat: sitting ? "Встать" : "Сесть",
         door: b.open ? "Закрыть дверь" : "Открыть дверь",
         gate: b.open ? "Закрыть ворота" : "Открыть ворота",
@@ -162,13 +204,23 @@ function interactTarget() {
     );
   }
   for (let o of world.animals)
-    if (!["bird", "crow"].includes(o.t) && dist(o, p) < 2.62)
+    if (!["bird", "crow", "eagle", "duck", "frog", "squirrel"].includes(o.t) && dist(o, p) < 2.62)
       consider(o.x, elevation(o.x, o.z) + 0.63, o.z, 2.92, "Охота · " + species[o.t][0], () => encounter(o));
   if (!chosen && ponds.some((q) => pondR(q, p.x, p.z) < 1.26))
     chosen = { text: "Набрать воду", act: () => fillWater() };
   return chosen;
 }
 function keypress(a) {
+  if (world.story === 1 && world.arrival < 18) {
+    if (a === "use") arrive(18);
+    return;
+  }
+  if (photoMode) return photoKey(a);
+  if (world.ride) {
+    if (a === "use") toggleBike();
+    else if (a === "map") mapPanel();
+    return;
+  }
   if (trial) {
     if (trial.tree) return treeKey(a);
     if (a === "jump" && ++trial.count >= trial.need) resolveTrial(true);
@@ -192,6 +244,12 @@ function keypress(a) {
   }
   if (a === "rest" && player.flying) return toast("Сначала приземлитесь");
   switch (a) {
+    case "map":
+      mapPanel();
+      break;
+    case "journal":
+      journal();
+      break;
     case "jump":
       if (landed && player.st >= 11 && !swim && !player.flying) {
         vy = 5.19;
@@ -230,15 +288,9 @@ function keypress(a) {
     case "hud":
       hiddenHUD = !hiddenHUD;
       break;
-    case "photo": {
-      draw();
-      let a = document.createElement("a");
-      a.href = canvas.toDataURL("image/png");
-      a.download = "Kapani-" + Date.now() + ".png";
-      a.click();
-      toast("Снимок сохранён");
+    case "photo":
+      toggleCamera();
       break;
-    }
     default:
       if (a.startsWith("slot")) {
         let t = player.belt[+a.slice(4) - 1],
@@ -259,6 +311,7 @@ function escapeKey() {
   }
   if (screenMode === "options" && document.activeElement?.type === "number") document.activeElement.blur();
   if (screenMode === "game") {
+    if (photoMode) return toggleCamera();
     if (sleeping) {
       sleeping = 0;
       return;
@@ -268,7 +321,23 @@ function escapeKey() {
       return;
     }
     pause();
-  } else if (["bag", "rest", "manage", "craft", "build", "pause", "catalog"].includes(screenMode)) resume();
+  } else if (
+    [
+      "journal",
+      "dialog",
+      "map",
+      "letter",
+      "climate",
+      "bag",
+      "rest",
+      "manage",
+      "craft",
+      "build",
+      "pause",
+      "catalog",
+    ].includes(screenMode)
+  )
+    resume();
   else if (!["home", "death", "loading"].includes(screenMode)) backMenu();
 }
 function codeOf(e) {
@@ -303,7 +372,14 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   let a = Object.keys(settings.keys).find((k) => settings.keys[k] === codeOf(e));
+  if (screenMode === "dialog" && /^Digit[1-9]/.test(e.code))
+    return document.querySelectorAll(".reply")[+e.code.slice(-1) - 1]?.click();
   if (!a) return;
+  if (
+    ((screenMode === "journal" && a === "journal") || (screenMode === "map" && a === "map")) &&
+    !["INPUT", "TEXTAREA"].includes(e.target.tagName)
+  )
+    return resume();
   if (screenMode === "catalog") {
     if (a === "catalog" && e.target.tagName !== "INPUT") resume();
     return;
@@ -342,8 +418,10 @@ document.onmousemove = (e) => {
   player.pitch = clamp(player.pitch - clamp(e.movementY, -380, 380) * f, -1.49, 1.47);
 };
 document.onpointerlockchange = () => {
-  if (document.pointerLockElement) lockTime = performance.now();
-  else if (screenMode === "game" && performance.now() - lockTime > 100) {
+  if (document.pointerLockElement) {
+    lockTime = performance.now();
+    if (screenMode !== "game") document.exitPointerLock();
+  } else if (screenMode === "game" && performance.now() - lockTime > 100) {
     if (ghost) cancelGhost();
     else if (sleeping) sleeping = 0;
     else pause();
@@ -373,9 +451,10 @@ function loop(timestamp) {
   now += dt;
   if (dead) return;
   if (screenMode === "game") {
-    simulate(dt);
+    if (photoMode) photoTick(dt);
+    else simulate(dt);
     if (dead) return;
-    if (now > saveAt && !task && !trial && !sleeping) {
+    if (!photoMode && now > saveAt && !task && !trial && !sleeping) {
       save();
       saveAt = now + 15;
     }
@@ -385,6 +464,7 @@ function loop(timestamp) {
     }
   }
   if (screenMode === "game" || !playing || frame % 3 === 0) {
+    siteTick();
     viewpoint(dt);
     lighting(dt);
     particles(dt);
@@ -392,22 +472,22 @@ function loop(timestamp) {
     reflections();
     draw();
   }
-  if (frame % 5 === 0) ambience();
+  if (frame % 5 === 0) {
+    ambience();
+    scoreTick();
+  }
+  diagnostics(timestamp);
 }
 async function init() {
   await openDB();
-  if (localStorage.getItem("wk-backup") !== null) survivalSave = JSON.parse(localStorage.getItem("wk-backup"));
-  if (localStorage.getItem("wk-creative-backup") !== null)
-    creativeSave = JSON.parse(localStorage.getItem("wk-creative-backup"));
-  saved =
-    localStorage.getItem("wk-recent") === "creative"
-      ? creativeSave || survivalSave
-      : survivalSave || creativeSave;
   await Promise.all([...loading, document.fonts.load("700 26px Oswald")]);
   treesInit();
   itemModels();
   natureInit();
   littleThings();
+  outposts();
+  vehicleModels();
+  initFurniture(world);
   resetScene();
   home();
   requestAnimationFrame(loop);

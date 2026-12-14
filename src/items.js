@@ -38,6 +38,7 @@ bandage|Повязка|0.08|Возвращает 18 здоровья, сокра
 paper|Старая газета|0.02|«Капани. Осенний сбор переносится на пятницу». На полях нарисована скамейка.
 map|Карта леса|0.04|Сложенный лист с дорогами и контурами садов.
 binocular|Бинокль|0.67|Старинная оптика с четырёхкратным увеличением.
+fish|Окунь|0.4|Озёрная рыба для ухи у очага.
 meat|Сырое мясо|0.42|Ингредиент для приготовления у очага.
 meal|Горячая похлёбка|0.46|Согревает и надолго насыщает.
 mat|Подстилка|0.35|Улучшает сон на земле.
@@ -51,7 +52,7 @@ badge|Значок «Капани»|0.03|Эмаль с веткой яблони
 }
 const bulky = ["log", "board", "pallet", "tire"],
   wearable = ["pack", "pouch", "coat"],
-  perish = { apple: 3800, berry: 1450, mush: 1830, meat: 790, meal: 1270, bread: 5900 };
+  perish = { fish: 920, apple: 3800, berry: 1450, mush: 1830, meat: 790, meal: 1270, bread: 5900 };
 const foodValue = {
   apple: [15, 9],
   berry: [9, 5],
@@ -92,6 +93,7 @@ const recipes = [
   ["lamp", 1, { glass: 1, metal: 1, battery: 1 }, 8, "Освещение", "table", true],
   ["water", 1, { dirty: 1 }, 5, "Быт", "fire"],
   ["meal", 1, { mush: 2, water: 1 }, 8, "Еда", "fire"],
+  ["meal", 1, { fish: 1, water: 1 }, 6, "Еда", "fire"],
   ["meal", 1, { meat: 1 }, 9, "Еда", "fire"],
   ["meal", 1, { apple: 2, berry: 2 }, 7, "Еда", "fire"],
 ];
@@ -183,6 +185,7 @@ function useItem(i) {
   if (!o) return;
   let t = o.t,
     p = player;
+  if (t === "map") return mapPanel();
   if (foodValue[t]) {
     if (o.q <= 0) {
       toast("Продукт испортился");
@@ -192,6 +195,8 @@ function useItem(i) {
     p.food = clamp(p.food + food, 0, 100);
     p.water = clamp(p.water + water, 0, 100);
     if (t === "dirty") hurt(9, "Некачественная вода");
+    world.flags[food ? "ate" : "drank"] = true;
+    reach = 1;
     if (food) {
       stats.eaten++;
       if (t === "meal") p.temp = min(37, p.temp + 0.48);
@@ -239,6 +244,7 @@ function lightSwitch() {
     player.charge = 720;
   }
   player.light = !player.light;
+  world.flags.light = true;
   sound("dig_choppy", 0.18);
 }
 function fillWater(t) {
@@ -251,13 +257,16 @@ function fillWater(t) {
   toast("Сырая вода · Качество 30%");
 }
 function spoil(dt) {
-  for (let array of [player.inv, world.drops, ...world.builds.map((b) => b.store)])
+  for (let array of [player.inv, world.drops, ...[...world.builds, ...world.furniture].map((b) => b.store)])
     for (let o of array) if (o && perish[o.t]) o.q = max(0, o.q - (100 * dt) / perish[o.t]);
 }
 function craft(i) {
   if (creative()) {
     let [t, n] = recipes[i];
-    if (give(stack(t, n))) resume();
+    if (give(stack(t, n))) {
+      world.flags.crafted = true;
+      resume();
+    }
     return;
   }
   let [t, n, cost, time, , station, tool] = recipes[i];
@@ -275,6 +284,7 @@ function craft(i) {
     time,
     () => {
       give(stack(t, n), true);
+      world.flags.crafted = true;
       toast(items[t].name + " × " + n);
     },
     cost,

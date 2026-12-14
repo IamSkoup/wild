@@ -68,22 +68,25 @@ function ambience() {
     if (l) l.vol.gain.setTargetAtTime(max(0, v) * settings[channel], t, 0.29);
   }
   let deep = ditch(p.x, p.z) < 17 ? 0.42 : 1;
-  bed("park", day * 0.33 * quiet * (1 - w.rain));
+  bed("park", day * (w.season === 3 ? 0.07 : w.season === 0 ? 0.46 : 0.33) * quiet * (1 - w.rain));
   bed("wind", (0.14 + w.wind * 0.45) * quiet * deep);
-  bed("cricket", (0.04 + 0.32 * (1 - day)) * quiet * (1 - w.rain));
-  bed("snowdrift_rain", w.rain * 0.76 * quiet);
+  bed("cricket", (w.season === 3 ? 0 : 1) * (0.04 + 0.32 * (1 - day)) * quiet * (1 - w.rain));
+  bed("snowdrift_rain", w.rain * (w.season === 3 ? 0.065 : 0.76) * quiet);
   bed("breath", clamp((47 - p.st) / 53 + (40 - p.hp > 0 ? 0.35 : 0)) * 0.69, "actions");
   bed("heartbeat", trial ? 0.75 : clamp((54 - p.hp) / 52) * 0.86, "actions");
   bed("scuba", underwater ? 0.45 : 0);
   bed("fire_small", heated ? 0.39 : 0);
+  bed("water.1", clamp(1 - ditch(p.x, p.z) / 10) * 0.23 * quiet);
   if (now > birdAt) {
     let a = Math.random() * tau,
       x = p.x + sin(a) * 12,
       z = p.z + cos(a) * 12;
     sound(
-      day > 0.44
-        ? choose(["robin", "bird1", "bird2", "craw", "mobs_bee"])
-        : choose(["hornedowl", "wooden_frog"]),
+      region(p.x, p.z) === 8
+        ? "wooden_frog"
+        : day > 0.44
+          ? choose(["robin", "bird1", "bird2", "craw", "mobs_bee"])
+          : choose(["hornedowl", "wooden_frog"]),
       0.4 * quiet,
       { x, z },
       "fauna",

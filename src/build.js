@@ -18,10 +18,13 @@ const plans = {
   rack: ["Дровница", { stick: 5 }, 4],
   light: ["Светильник", { lamp: 1, stick: 1 }, 3],
   fire: ["Очаг", { stone: 3, stick: 3 }, 4],
+  tent: ["Палатка", { stick: 3, cloth: 3, rope: 1 }, 5],
+  chair: ["Стул", { stick: 2, slat: 1 }, 3],
+  porch: ["Веранда", { slat: 4, stick: 2 }, 5],
   sign: ["Указатель", { stick: 2, bark: 1 }, 3],
 };
 const barrier = ["wall", "door", "window", "divider", "fence", "gate"],
-  bases = ["base", "floor"],
+  bases = ["base", "floor", "porch"],
   cover = ["roof", "canopy"],
   stores = ["chest", "rack", "shelf"];
 let structures = [],
@@ -96,18 +99,22 @@ function floorAt(x, z, y = player.y) {
       if (a < y + 0.55) h = max(h, a);
     }
   }
-  return h;
+  return locationFloor(x, z, h, y);
 }
 function nearBuild(t, r = 3.6) {
-  return world.builds.find(
+  return [...world.builds, ...world.furniture].find(
     (b) => b.t === t && dist(b, player) < r && abs(b.y - player.y) < 2.8 && b.on !== false,
   );
 }
 function sheltered(x, z, y) {
   return (
-    (abs(x - house.x) < 6 && abs(z - house.z) < 4.65 && y < 14.42 && !(x > house.x + 2 && z < house.z - 1)) ||
+    (abs(x - house.x) < 6 && abs(z - house.z) < 4.65 && y < 14.42) ||
     world.builds.some(
-      (b) => cover.includes(b.t) && abs(b.x - x) < 1.64 && abs(b.z - z) < 1.64 && y < b.y + 2.77,
+      (b) =>
+        (cover.includes(b.t) || b.t === "tent") &&
+        abs(b.x - x) < 1.64 &&
+        abs(b.z - z) < 1.64 &&
+        y < b.y + 2.77,
     )
   );
 }
@@ -119,7 +126,8 @@ function protection() {
     (roofed ? 0.3 : 0) +
       (dist(house, player) < 5
         ? 0.6
-        : world.builds.filter((b) => barrier.includes(b.t) && !b.open && dist(b, player) < 3.4).length * 0.16),
+        : world.builds.filter((b) => barrier.includes(b.t) && !b.open && dist(b, player) < 3.4).length *
+          0.16),
   );
 }
 function modelBuild(b, preview = false) {
@@ -201,6 +209,26 @@ function modelBuild(b, preview = false) {
       for (let i = 0; i < min(b.store.length, 5); i++)
         tube(g, "bark", 0, 0.18 + i * 0.155, 0, 0.09, 1.18).rotation.z = PI / 2;
   }
+  if (t === "tent") {
+    for (let s of [-1, 1]) {
+      part(s * 0.62, 0.89, 0, 0.055, 2.28, 3, "green").rotation.z = s * 0.596;
+      part(s * 1.12, 0.47, 0, 0.14, 0.88, 3, "darkwood", true);
+    }
+    part(0, 0.071, 0, 2, 0.12, 2.96, "green");
+    part(0, 1.8, 0, 0.07, 0.076, 3.1);
+  }
+  if (t === "porch") {
+    for (let s of [-1, 1]) {
+      post(s * 1.38, -1.36, 1);
+      post(s * 1.38, 1.36, 1);
+      part(s * 1.38, 1, 0, 0.1, 0.11, 2.9, m, true);
+    }
+  }
+  if (t === "chair") {
+    for (let x of [-0.21, 0.21]) for (let z of [-0.21, 0.21]) post(x, z, z < 0 ? 0.95 : 0.47, 0.075);
+    part(0, 0.47, 0, 0.55, 0.09, 0.58, m, true);
+    part(0, 0.83, -0.23, 0.54, 0.23, 0.08);
+  }
   if (t === "sign") {
     post(0, 0, 1.92);
     part(0, 1.62, 0, 1.3, 0.3, 0.09);
@@ -230,7 +258,8 @@ function ruins() {
   camp.add(g);
   g.position.set(b.x, b.y, b.z);
   slabs.push(b);
-  const wall = (x, y, z, w, h, d, m = "wall", solid = true) => {
+  lodge(g);
+  const wall = (x, y, z, w, h, d, m = "plank", solid = true) => {
     box(g, m, x, y, z, w, h, d);
     if (solid) hitbox(b, x, y, z, w, h, d);
   };
@@ -247,18 +276,18 @@ function ruins() {
   wall(6, 1.72, 0, 0.38, 3.49, 9);
   for (let j of [-1, 1]) wall(-6, 1.75, 2.7 * j, 0.38, 3.52, 3.72);
   wall(-6, 3.03, 0, 0.38, 0.94, 2.05);
-  wall(
+  hitbox(
+    b,
     world.door ? -5.16 : -6,
     1.35,
     world.door ? -0.83 : 0,
     world.door ? 1.68 : 0.13,
     2.38,
     world.door ? 0.13 : 1.68,
-    "plank",
   );
   let plaque = box(g, houseSign, -6.226, 3.03, 0, 1.75, 0.445, 0.05);
   plaque.rotation.y = -PI / 2;
-  wall(-6.13, 1.32, 0.45, 0.09, 0.09, 0.12, "steel", false);
+
   for (let i = -6; i <= 6; i++) wall(i, 3.51, 0, 0.16, 0.19, 9.6, "darkwood", false);
   for (let i = -4; i <= 4; i++)
     wall(i < -1 ? -2 : 0, 3.66, i, i < -1 ? 8.4 : 12.61, 0.15, 0.94, "plank", false);
@@ -280,7 +309,7 @@ function ruins() {
   camp.add(modelBuild(seat));
   for (let [u, v, a] of [
     [380, 722, -0.24],
-    [934, 168, 0.94],
+    [867, 224, 0.94],
     [666, 698, 0.33],
     [1115, 527, 2.13],
   ]) {
@@ -306,7 +335,7 @@ function rebuild() {
   camp.clear();
   structures = [];
   slabs = [];
-  walls = [];
+  walls = sceneryWalls.slice();
   lights = [];
   ruins();
   for (let b of world.builds) {
@@ -324,7 +353,7 @@ function lampUpdate() {
       return;
     }
     p.position.set(l.b.x, l.y, l.b.z);
-    p.intensity = l.b.t === "fire" ? 13 + 2 * sin(now * 17) + sin(now * 23) : 19;
+    p.intensity = l.b.t === "fire" ? 13 + 2 * sin(now * 17) + sin(now * 23) : 43;
   });
 }
 function costOf(t, reinforced) {
@@ -440,9 +469,11 @@ function aimBuild() {
   }
   if (
     dist(b, house) < 8 ||
+    blocked(b.x, b.z, b.y, ghost.original) ||
     dist(p, b) < 1.12 ||
     world.builds.some(
       (a) =>
+        a !== ghost.original &&
         dist(a, b) < 0.81 &&
         (a.t === t ||
           (!bases.includes(a.t) && !cover.includes(a.t) && !cover.includes(t) && !bases.includes(t)) ||
@@ -474,6 +505,13 @@ function construct() {
   if (!ghost.ok) return toast(ghost.reason);
   let b = ghost.b,
     c = costOf(b.t, b.reinforced);
+  if (ghost.original) {
+    Object.assign(ghost.original, { x: b.x, y: b.y, z: b.z, a: b.a, parent: b.parent });
+    cancelGhost();
+    rebuild();
+    save();
+    return;
+  }
   if (!creative() && !pay(c)) return toast("Не хватает материалов");
   cancelGhost();
   beginTask(
@@ -482,6 +520,7 @@ function construct() {
     () => {
       world.builds.push({ ...b, id: id() });
       stats.built++;
+      world.flags.built = true;
       rebuild();
       save();
     },
@@ -508,7 +547,7 @@ function dismantle(b) {
 function operate(s) {
   let { b, permanent } = s,
     t = b.t;
-  if (t === "seat") {
+  if (t === "seat" || t === "chair") {
     sitting = !sitting;
     if (sitting) {
       let x = b.x + 0.53 * sin(b.a),
@@ -525,12 +564,16 @@ function operate(s) {
     }
     return;
   }
+  if (t === "tent") return restMenu();
+  if (permanent && t === "seat" && dist(b, bench) < 2) world.flags.sat = true;
   if (t === "door" || t === "gate") {
     let [u, v] = localXZ(b, player.x, player.z);
     if (b.open && (permanent ? abs(u) < 0.35 && abs(v) < 1.03 : abs(v) < 0.35 && abs(u) < 1.47))
       return toast("Отойдите от проёма");
-    if (permanent) world.door = !world.door;
-    else b.open = !b.open;
+    if (permanent) {
+      world.door = !world.door;
+      reach = 1;
+    } else b.open = !b.open;
     sound((permanent ? world.door : b.open) ? "doors_door_open" : "doors_door_close", 0.62, b);
     rebuild();
   } else if (stores.includes(t)) {
@@ -543,5 +586,12 @@ function operate(s) {
     rebuild();
     sound("place_node");
   } else if (t === "table") recipeMenu();
-  else manage(b);
+  else if (!permanent) manage(b);
+}
+
+function moveStructure() {
+  if (world.builds.some((a) => a.parent === managing.id)) return toast("Сначала снимите опирающиеся детали");
+  design(managing.t, managing.reinforced);
+  ghost.original = managing;
+  ghost.b.a = managing.a;
 }

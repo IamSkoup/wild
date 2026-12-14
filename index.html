@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Wild Kapani Forest 1</title>
+    <title>Wild Kapani Forest 2</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="forest.css" />
+    <link rel="stylesheet" href="expedition.css" />
   </head>
   <body>
     <canvas id="view" tabindex="-1"></canvas>
@@ -19,6 +20,9 @@
     </svg>
     <div id="hud" hidden>
       <div id="aim"></div>
+      <div id="objective"></div>
+      <div id="heading"></div>
+      <div id="subtitles"></div>
       <div id="vitals"></div>
       <div id="prompt"></div>
       <div id="quick"></div>
@@ -32,6 +36,7 @@
         ЗАГРУЗКА ЛЕСА
       </div>
     </div>
+    <div id="diagnostics"></div>
     <div id="toast"></div>
     <script src="three.js"></script>
     <script src="media.js"></script>
@@ -50,6 +55,17 @@
     <script src="src/ui.js"></script>
     <script src="src/bag.js"></script>
     <script src="src/adventure.js"></script>
+    <script src="assets/rig.js"></script>
+    <script src="src/rigs.js"></script>
+    <script src="src/places.js"></script>
+    <script src="src/events.js"></script>
+    <script src="src/people.js"></script>
+    <script src="src/activities.js"></script>
+    <script src="src/journey.js"></script>
+    <script src="src/atlas.js"></script>
+    <script src="src/saves.js"></script>
+    <script src="src/menu.js"></script>
+    <script src="src/score.js"></script>
     <script src="src/game.js"></script>
   </body>
 </html>

@@ -66,54 +66,12 @@ function home() {
     activate(makeWorld(1, true));
     resetScene();
   }
-  world.minutes = 428;
+  world.minutes = 466;
   world.mist = 0;
   dead = false;
   previous = "home";
   document.body.className = "";
-  let list = [
-    ["play", saved?.level === 3 ? "Продолжить · Креатив" : "Продолжить", "continueGame()"],
-    ...(creativeSave && survivalSave
-      ? [
-          [
-            "play",
-            saved?.level === 3 ? "Продолжить поход" : "Продолжить · Креатив",
-            "continueGame(" + (saved?.level !== 3) + ")",
-          ],
-        ]
-      : []),
-    ["new", "Новая игра", "newGame()"],
-    ["settings", "Настройки", "options()"],
-    ["stats", "Статистика", "historyPanel()"],
-    ["info", "Об игре", "about()"],
-  ];
-  screenSet(
-    "home",
-    '<div class="front"><div class="eyebrow">' +
-      badge +
-      ' Капанёвский лес <i></i> Россия, 2026</div><h1>WILD KAPANI<br>FOREST <em>1</em></h1><nav class="nav">' +
-      list
-        .map(
-          ([i, t, f], n) =>
-            "<button " +
-            (!saved && !n ? "disabled" : "") +
-            ' class="' +
-            (n === (saved ? 0 : 1) ? "active" : "") +
-            '" onclick="' +
-            f +
-            '">' +
-            svg(i) +
-            t +
-            "</button>",
-        )
-        .join("") +
-      '</nav></div><div class="foot"><span class="line"></span>Конец лета<button id="mute" title="Звук" onclick="toggleMute()">' +
-      svg(settings.volume ? "sound" : "mute") +
-      '</button><button title="На весь экран" onclick="full()">' +
-      svg("full") +
-      "</button></div>",
-    "home",
-  );
+  mainTitle();
 }
 function full() {
   (document.fullscreenElement
@@ -125,54 +83,6 @@ function toggleMute() {
   settings.volume = settings.volume ? 0 : 0.64;
   saveSettings();
   $("#mute").innerHTML = svg(settings.volume ? "sound" : "mute");
-}
-function newGame() {
-  let text = [
-    "Спокойные прогулки, больше припасов, мягкая погода.",
-    "Умеренный расход сил и переменчивая погода.",
-    "Меньше находок, чаще непогода, опаснее травмы.",
-    "Полёт (" +
-      keyLabel("fly") +
-      "), каталог вещей (" +
-      keyLabel("catalog") +
-      "), неуязвимость. Отдельное сохранение.",
-  ];
-  panel(
-    "new",
-    "Новая игра",
-    '<div class="scroll stack">' +
-      difficulties
-        .map(
-          (s, i) =>
-            '<button class="choice" onclick="confirmNew(' +
-            i +
-            ')"><h3>' +
-            s +
-            "</h3><small>" +
-            text[i] +
-            "</small></button>",
-        )
-        .join("") +
-      "</div>",
-    true,
-  );
-}
-function confirmNew(i) {
-  if (!(i === 3 ? creativeSave : survivalSave)) return startGame(i);
-  panel(
-    "confirm",
-    "Начать заново?",
-    "<p>Будет заменено сохранение " +
-      (i === 3
-        ? "«Креатива». Ваш поход сохранится."
-        : "режима выживания. Мир «Креатива» и рекорды сохранятся.") +
-      '</p><div class="actions">' +
-      btn("Отмена", "newGame()") +
-      btn("Начать заново", "startGame(" + i + ")", true) +
-      "</div>",
-    true,
-    "newGame()",
-  );
 }
 function backMenu() {
   if (playing) pause();
@@ -189,6 +99,13 @@ function pause() {
       tag(difficulties[world.level] + "  /  День " + (1 + floor(world.minutes / 1440))) +
       btn("Продолжить", "resume()", true) +
       (creative() && !trial && !ghost ? btn("Креатив · Ресурсы", "resourceMenu()") : "") +
+      btn("Сохранения", "savePanel()") +
+      btn("Карта и маршрут", "mapPanel()") +
+      btn("Полевой дневник", "journal()") +
+      (!world.ride && !ghost && !task && !trial
+        ? btn("Свободная камера", "resume();toggleCamera(true)")
+        : "") +
+      (creative() ? btn("Время и погода", "tuneWorld()") : "") +
       btn("Настройки", "options()") +
       btn("Статистика", "historyPanel()") +
       btn("Управление", "options(1)") +
@@ -201,8 +118,8 @@ function pause() {
 function about() {
   panel(
     "about",
-    "О лесe",
-    '<div class="scroll"><p>Последние тёплые дни августа. На ветках ещё висят яблоки, а в старой постройке у сада остались чьи-то вещи. За дорогой начинается овраг.</p><p>В лесу нет меток и заданий. Запоминайте развилки, стройте укрытия, наблюдайте за зверями. После смерти продолжить этот поход нельзя.</p><p>Мир построен по размеченному снимку Капаней. Высоты и масштаб приблизительны. Игровая карта не предназначена для навигации на местности.</p><p>Ресурсы и авторы указаны в папке licenses. Сохранение хранится в этом браузере.</p></div>' +
+    "Wild Kapani Forest 2",
+    '<div class="scroll"><p>Капани. Последний автобус отходит от остановки, а впереди целые выходные. У развилки вас ждёт лесник Виктор.</p><p>Изучайте карту (M), заглядывайте в дневник (J), фотографируйте (P и Enter). Для прогулки без сюжета отключите пролог при создании мира.</p><p>Игровая интерпретация местности. Для реальной навигации не подходит. Сохранения относятся к этому профилю браузера.</p><p>Модели Quaternius и Animundo (CC BY 4.0). Эрик Сати, «Гимнопедия № 1». Полный перечень авторов в ASSET_CREDITS.md.</p></div>' +
       btn("Управление", "options(1)"),
     true,
   );
@@ -278,7 +195,7 @@ function deathPanel(s) {
 function options(tab = 0) {
   let fields = [
     [
-      ["preset", "Качество", "Низкое|Среднее|Высокое|Ультра|Своё"],
+      ["preset", "Качество", "Минимальный|Низкий|Средний|Высокий|Ультра|Пользовательский"],
       ["scale", "Разрешение рендеринга", 0.5, 1.4, 0.01],
       ["texture", "Качество текстур · фильтрация", 1, 12, 1],
       ["shadow", "Тени", "Выкл.|1024|2048|4096"],
@@ -287,16 +204,20 @@ function options(tab = 0) {
       ["water", "Отражения", "Выкл.|Средние|Высокие"],
       ["rays", "Солнечные лучи", 0, 1.5, 0.01],
       ["aa", "Сглаживание", "Выкл.|MSAA 4×"],
+      ["autoRange", "Адаптивная дальность", "Нет|Да"],
+      ["debug", "FPS и диагностика", "Нет|Да"],
       ["fps", "Предел кадров в секунду", 30, 144, 6],
     ],
     [
       ["mouse", "Чувствительность мыши", 0.2, 3, 0.05],
       ["fov", "Угол обзора", 55, 108, 1],
+      ["sprintZoom", "Поле зрения при беге", "Постоянное|Динамическое"],
       ["bob", "Покачивание", 0, 1, 0.01],
       ["fx", "Интенсивность эффектов", 0, 1, 0.01],
     ],
     [
       ["volume", "Общая громкость", 0, 1, 0.01],
+      ["music", "Музыка", 0, 1, 0.01],
       ["nature", "Окружение", 0, 1, 0.01],
       ["actions", "Действия", 0, 1, 0.01],
       ["fauna", "Животные", 0, 1, 0.01],
@@ -317,14 +238,15 @@ function options(tab = 0) {
             .split("|")
             .map(
               (v, i) =>
-                `<option value="${i}" ${value === i ? "selected" : ""} ${k === "preset" && i === 4 ? "disabled" : ""}>${v}</option>`,
+                `<option value="${i}" ${value === i ? "selected" : ""} ${k === "preset" && i === 5 ? "disabled" : ""}>${v}</option>`,
             )
             .join("")}</select>`;
       return `<div class="field" data-key="${k}"><span>${label}</span>${row}</div>`;
     })
     .join("");
   if (tab === 0)
-    html += '<p class="set-note">Дальность до 600 м. Изменения графики применяются при выходе из настроек.</p>';
+    html +=
+      '<p class="set-note">Дальность до 600 м. Изменения графики применяются при выходе из настроек.</p>';
   if (tab === 0) html += '<div class="field">Полноэкранный режим' + btn("Переключить", "full()") + "</div>";
   if (tab === 1)
     html +=
@@ -373,11 +295,12 @@ function changeSetting(k, v) {
     options(0);
   } else {
     settings[k] = v;
+    if (k === "day" && playing) world.day = v;
     if (k in presets[0]) {
       pendingGraphics.add(k);
-      settings.preset = 4;
+      settings.preset = 5;
       let el = $('[data-key="preset"] select');
-      if (el) el.value = "4";
+      if (el) el.value = "5";
     }
   }
   saveSettings();

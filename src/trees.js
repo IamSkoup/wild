@@ -64,6 +64,13 @@ class Shape {
 function sway(m, f, grass = false) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { wkTime: animTime, wkWind: strength });
+    s.uniforms.frost = snowCover;
+    s.fragmentShader =
+      "uniform float frost;\n" +
+      s.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.73,.76),frost*.71);",
+      );
     if (grass)
       s.fragmentShader = s.fragmentShader.replace(
         "#include <normal_fragment_begin>",
@@ -174,6 +181,33 @@ function treesInit() {
         0.81,
         1.32,
       );
+    if (type === 2) {
+      b = new Shape();
+      l = new Shape();
+      low = new Shape();
+      b.limb(V(0, -0.55, 0), V(0.14, ht + 2, 0.04), 0.29, 0.024, 9);
+      climbSites[type] = [];
+      for (let j = 0; j < 56; j++) {
+        let k = j / 56,
+          angle = j * 2.399,
+          rad = (1 - k) * 2.95 + 0.49;
+        let p = V(0.1, 3.7 + (ht - 2) * k, 0),
+          dir = V(sin(angle), -0.22, cos(angle)),
+          tip = p.clone().addScaledVector(dir, rad);
+        b.limb(p, tip, 0.071 * (1 - k) + 0.022, 0.011, 5);
+        if (j < 7) climbSites[type].push({ seat: p.clone().lerp(tip, 0.28), trunk: p });
+        for (let q = 0; q < 6; q++)
+          l.spray(
+            p.clone().lerp(tip, q / 7),
+            angle + (q % 2 ? 1 : -1) * 0.61,
+            0.19 + r() * 0.38,
+            rad * 0.5 + 0.43,
+            0.72,
+            0.68,
+          );
+        low.spray(p, angle, 0.27, rad * 1.25, 0.65, 1.28);
+      }
+    }
     let trunkGeo = b.geo(),
       wood = type === 1 || type === 4 ? mat.pale : mat.bark;
     let thin = new Shape();

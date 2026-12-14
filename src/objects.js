@@ -183,6 +183,11 @@ function itemModels() {
         B("steel", 0, 0.04, 0, 0.31, 0.08, 0.075);
         B("steel", -0.11, 0.095, 0, 0.08, 0.18, 0.075);
         break;
+      case "fish":
+        O("steel", 0, 0.09, 0, 0.24, 0.083, 0.054);
+        O("black", 0.16, 0.119, 0.043, 0.013);
+        O("green", -0.23, 0.09, 0, 0.059, 0.095, 0.024);
+        break;
       case "meat":
         O(berryRed, 0, 0.07, 0, 0.24, 0.065, 0.135);
         break;
@@ -239,7 +244,7 @@ function populate(o, g) {
     o.items.push({ key, x, y, z, m, fruit, ...stack(t, 1, q) });
   }
   for (let t of o.trunks)
-    if (t.type >= 5) {
+    if (t.type >= 5 && world.season !== 3 && world.season !== 0) {
       let n = region(t.x, t.z) === 6 ? 7 : 3;
       for (let j = 0; j < n; j++) {
         let a = t.a + j * 2.4,
@@ -279,6 +284,7 @@ function populate(o, g) {
             ],
       r,
     );
+    if (world.season === 3 && ["mush", "berry", "leaf"].includes(t)) continue;
     place(t, x, z);
   }
   for (let l of paths)
@@ -324,7 +330,7 @@ function populate(o, g) {
     for (let i = 0; i < 17; i++) {
       let x = house.x - 4 + (i % 5) * 2,
         z = house.z - 2.9 + floor(i / 5) * 1.7;
-      if (r() < (i >= 15 ? 0.41 : world.level === 2 ? 0.53 : 0.93))
+      if (i !== 0 && i !== 5 && i !== 10 && r() < (i >= 15 ? 0.41 : world.level === 2 ? 0.53 : 0.93))
         place(i < 5 ? loot[i] : r() < 0.5 ? loot[i] : choose(useful, r), x, z, 11.16);
     }
   }
@@ -344,6 +350,9 @@ function pickup(o) {
   if (!give(stack(o.t, o.n, o.key ? o.q : (world.drops.find((a) => a.id === o.id)?.q ?? o.q)))) return;
   if (o.key) {
     world.gone[o.key] = 1;
+    world.flags.collected = true;
+    if (["apple", "berry", "mush", "leaf", "cone", "fiber", "bark"].includes(o.t))
+      discover("plants", o.t, items[o.t].name);
     o.m.removeFromParent();
     stats.harvest += [
       "twig",

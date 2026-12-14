@@ -1,17 +1,19 @@
 const ground = mapped("grass_ground");
 ground.roughness = 1;
+const snowCover = { value: 0 };
 ground.onBeforeCompile = (s) => {
   Object.assign(s.uniforms, {
     dirt: { value: tex.brown_mud_dry },
     litter: { value: tex.forest_leaves_02 },
     cliff: { value: tex.rock_face_03 },
     wet: moisture,
+    snow: snowCover,
   });
   s.vertexShader =
     "attribute vec3 land;varying vec3 landV;varying vec3 worldV;\n" +
     s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nlandV=land;worldV=position;");
   s.fragmentShader =
-    "varying vec3 landV;varying vec3 worldV;uniform sampler2D dirt,litter,cliff;uniform float wet;\n" +
+    "varying vec3 landV;varying vec3 worldV;uniform sampler2D dirt,litter,cliff;uniform float wet,snow;\n" +
     s.fragmentShader
       .replace(
         "#include <map_fragment>",
@@ -28,7 +30,10 @@ ground.onBeforeCompile = (s) => {
  vec3 track=mix(base,mud*vec3(.87,.77,.65),.66+.34*wheel);
  base=mix(base,track*mix(1.09,.72,wheel),path);
  base=mix(base,texture2D(cliff,vMapUv+vec2(0.,worldV.y*.18)).rgb,smoothstep(.24,.61,1.-normal.y*.0-abs(normalize(cross(dFdx(worldV),dFdy(worldV))).y)));
- diffuseColor.rgb=base*landV.z*(1.-wet*.44);`.replace("normal.y*.0", "0."),
+ base=mix(base,vec3(.68,.76,.84)*(.85+gr.g),snow*(.97-.29*path));diffuseColor.rgb=base*landV.z*(1.-wet*.44);`.replace(
+          "normal.y*.0",
+          "0.",
+        ),
       )
       .replace(
         "#include <roughnessmap_fragment>",
@@ -99,15 +104,29 @@ function patch(cx, cz, far = false) {
     let x = x0 + r() * C,
       z = z0 + r() * C,
       k = region(x, z),
-      garden = k === 4 || k === 6;
+      garden = k === 4;
     if (garden && r() < (k === 4 ? 0.53 : 0.94)) {
       x = x0 + (i % 5) * 6.4 + 0.9 + r() * 1.8;
       z = z0 + (floor(i / 5) % 5) * 6.4 + 1 + r() * 1.6;
     }
     let rate =
-      k === 3 || k === 9 ? 0.8 : k === 4 ? 0.52 : k === 6 ? 0.16 : k === 1 ? 0.13 : k === 5 ? 0 : 0.015;
+      k === 10
+        ? 0.59
+        : k === 3 || k === 9
+          ? 0.36 + 0.18 * sin(x * 0.093 + z * 0.077)
+          : k === 4
+            ? 0.36
+            : k === 6
+              ? 0.27
+              : k === 1
+                ? 0.13
+                : k === 5
+                  ? 0
+                  : 0.015;
     if (
       r() > rate ||
+      clearSite(x, z) ||
+      ditch(x, z) < 1.9 ||
       road(x, z) < 2.65 ||
       waterAt(x, z) ||
       dist({ x, z }, bench) < 3 ||
@@ -116,10 +135,14 @@ function patch(cx, cz, far = false) {
     )
       continue;
     let y = elevation(x, z),
-      type = garden ? 5 + floor(r() * 3) : floor(r() * 5),
+      type = garden ? 5 + floor(r() * 3) : k === 10 ? 2 : k === 6 ? (r() < 0.7 ? 1 : 4) : floor(r() * 5),
       a = r() * tau,
       s = 0.68 + r() * 0.67;
     let color = new T.Color().setHSL(0.137 + r() * 0.11, 0.2 + r() * 0.36, 0.42 + r() * 0.35);
+    if (type === 2) color.set(0x829683);
+    else if (world.season === 2) color.set([0xd8833e, 0xe6b457, 0xa4572f, 0xe29c43][i % 4]);
+    else if (world.season === 0) color.set(i % 5 || !garden ? 0xb6d483 : 0xffdddd);
+    if (world.season === 3) color.set(0xdfeaf1);
     let height = s * (0.85 + r() * 0.28);
     trunks.push({ x, y, z, r: (garden ? 0.2 : 0.31) * s, type, a, s, height, idx: i });
     trees[type].push([x, y, z, a, s, color, height]);
@@ -145,7 +168,11 @@ function patch(cx, cz, far = false) {
       let n = elevs.length / 3;
       elevs.push(x, y, z);
       uvs.push(x / 3.7, z / 3.7);
-      land.push(d, [3, 9].includes(k) ? 0.68 : k === 4 ? 0.4 : 0.08, ao);
+      land.push(
+        sample(highwayGrid, x, z) < 4 ? d * 0.76 : d * 1.69,
+        [3, 9].includes(k) ? 0.68 : k === 4 ? 0.4 : 0.08,
+        ao,
+      );
       if (i && j) indices.push(n - cols - 2, n - 1, n, n - cols - 2, n, n - cols - 1);
     }
   if (far) {
@@ -215,12 +242,17 @@ function detail(o) {
     z0 = o.cz * C,
     r = rng(o.cx * 321893 + o.cz * 30463),
     lists = clumps.map(() => []);
-  for (let i = 0; i < 2400 * settings.density; i++) {
+  for (let i = 0; i < (world.season === 3 ? 200 : 1100) * settings.density; i++) {
     let x = x0 + C * r(),
       z = z0 + C * r(),
       y = elevation(x, z),
       d = road(x, z);
-    if ((abs(x - house.x) < 6.8 && abs(z - house.z) < 5.6) || abs(d - 0.85) < 0.42 || (d < 1.73 && r() < 0.91))
+    if (
+      clearSite(x, z) ||
+      (abs(x - house.x) < 6.8 && abs(z - house.z) < 5.6) ||
+      abs(d - 0.85) < 0.42 ||
+      (d < 1.73 && r() < 0.91)
+    )
       continue;
     let k = region(x, z),
       w = waterAt(x, z),
@@ -229,6 +261,7 @@ function detail(o) {
     if (r() > 0.56 + cluster * 0.81) continue;
     let idx = 3,
       s = (0.49 + 0.91 * r()) * grass * (cluster + 0.42);
+    if (world.season === 3) s *= 0.26;
     if (w) {
       if (w.y - y > 1.4 || r() > (w === ponds[1] ? 0.89 : 0.36)) continue;
       idx = 5;
@@ -245,7 +278,7 @@ function detail(o) {
   lists.forEach((l, i) => instances(g, ...clumps[i], l, i < 3));
   let ferns = [],
     litter = [];
-  for (let i = 0; i < 145; i++) {
+  for (let i = 0; i < 73; i++) {
     let x = x0 + r() * C,
       z = z0 + r() * C,
       y = elevation(x, z),
@@ -307,7 +340,7 @@ let lastStream = null;
 function stream(force = false) {
   let { x, z } = player;
   if (!force && lastStream && dist(player, lastStream) < 4.2) return;
-  let d = settings.range,
+  let d = effectiveRange(),
     R = Math.ceil(d / C) + 1,
     near = [],
     ax = floor(x / C),
@@ -321,7 +354,7 @@ function stream(force = false) {
   let changed = 0;
   for (let [a, i, j] of near) {
     let key = i + "_" + j,
-      level = a < 49 ? 0 : a < 68 ? 1 : a < 170 ? 2 : 3;
+      level = a < (settings.preset < 2 ? 37 : 47) ? 0 : a < 62 ? 1 : a < 170 ? 2 : 3;
     let o = chunks.get(key);
     if (o && o.lod === level) continue;
     if (!force && changed >= (level === 3 ? 20 : 4)) break;

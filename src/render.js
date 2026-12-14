@@ -129,7 +129,12 @@ scene.add(sky);
 const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType }),
   quadScene = new T.Scene(),
   ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+target.depthTexture = new T.DepthTexture(1, 1);
 const post = {
+  depth: { value: target.depthTexture },
+  focus: { value: 6 },
+  aperture: { value: 0 },
+  exposure: { value: 1 },
   image: { value: target.texture },
   sunP: { value: new T.Vector2() },
   rays: { value: 0 },
@@ -148,10 +153,13 @@ quadScene.add(
       uniforms: post,
       vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `
- varying vec2 v; uniform vec2 sunP,px;uniform sampler2D image;uniform float rays,hurt,blur,cold,dive,sleepy,t;
+ varying vec2 v; uniform vec2 sunP,px;uniform sampler2D image,depth;uniform float focus,aperture,exposure;uniform float rays,hurt,blur,cold,dive,sleepy,t;
  void main(){
  vec2 uv=v+vec2(sin(42.*v.y+t*3.),cos(26.*v.x+t*2.))*.0018*dive;
  vec3 c=texture2D(image,uv).rgb;
+ if(aperture>.1){float z=texture2D(depth,uv).r;float d=.035*900./(900.-z*(900.-.035));float radius=aperture*3.*clamp(abs(d-focus)/max(d,.5),0.,1.);
+ for(int i=0;i<16;i++){float a=float(i)*2.399;c+=texture2D(image,uv+vec2(cos(a),sin(a))*px*radius*sqrt((float(i)+1.)/16.)).rgb;}c/=17.;}
+ c*=exposure;
  if(blur>0.){vec2 d=px*blur*4.;c=(c+texture2D(image,uv+d).rgb+texture2D(image,uv-d).rgb+texture2D(image,uv+vec2(d.x,-d.y)).rgb+texture2D(image,uv+vec2(-d.x,d.y)).rgb)*.2;}
  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
  if(rays>.005){vec2 delta=(sunP-v)*.021;vec2 p=v+delta*grain;float lum=0.;
@@ -204,7 +212,9 @@ function lighting(dt) {
   let a = (world.minutes * PI) / 720 - PI / 2,
     day = daylight(),
     cloud = world.cloud,
-    dir = skyU.sunV.value.set(cos(a), sin(a) * 0.86, 0.29).normalize();
+    dir = skyU.sunV.value
+      .set(cos(a), sin(a) * 0.86 + [0.08, 0.24, -0.05, -0.29][world.season], 0.29)
+      .normalize();
   sky.position.copy(camera.position);
   animTime.value = now;
   strength.value = 0.36 + world.wind * 2.6;
@@ -213,7 +223,7 @@ function lighting(dt) {
   skyU.cloud.value = cloud;
   let shade = region(player.x, player.z),
     deep = shade === 9 ? 0.58 : shade === 3 ? 0.78 : 1;
-  hemi.intensity = (0.106 + day * (1.47 - 0.28 * cloud)) * deep * (roofed ? 0.53 : 1) + flash;
+  hemi.intensity = (0.106 + day * (1.47 - 0.28 * cloud)) * deep * (roofed ? 0.87 : 1) + flash;
   sun.intensity = day * (1 - 0.92 * cloud) * 3.64 + flash * 3 + 0.11;
   sun.color.set(0xffb464).lerp(new T.Color(0xfff4df), smooth(0, 0.83, dir.y));
   if (day < 0.3) sun.color.set(0xaacbff);
@@ -223,7 +233,12 @@ function lighting(dt) {
     .set(0x182136)
     .lerp(new T.Color(0xffe8c4).lerp(new T.Color(0xc8ddf2), smooth(0.08, 0.8, dir.y)), day)
     .lerp(new T.Color(0x9aa2a6), cloud * day);
-  scene.fog.density = (1.84 + 0.7 * (1 - smooth(0.0, 0.55, abs(dir.y)))) / settings.range + world.mist * 0.044;
+  scene.fog.density =
+    (1.84 + 0.7 * (1 - smooth(0.0, 0.55, abs(dir.y)))) / effectiveRange() +
+    world.mist * 0.044 +
+    (shade === 9 || shade === 8 ? 0.009 : 0);
+  if (!playing) scene.fog.density = 0.011;
+  else if (shade === 10 || shade === 1) scene.fog.density *= 0.64;
   if (underwater) {
     scene.fog.color.set(0x285348);
     scene.fog.density = 0.19;

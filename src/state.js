@@ -3,6 +3,9 @@ const $ = (s) => document.querySelector(s),
 const STAMINA = 300;
 const creative = () => world?.level === 3;
 const controls = {
+  journal: ["Дневник", "KeyJ"],
+  map: ["Карта и маршрут", "KeyM"],
+  snapShot: ["Затвор / подсечка", "Enter"],
   fly: ["Креатив · полёт", "KeyV"],
   catalog: ["Креатив · ресурсы", "KeyI"],
   up: ["Вперёд", "KeyW"],
@@ -28,14 +31,19 @@ const controls = {
 for (let i = 1; i <= 8; i++) controls["slot" + i] = ["Ячейка " + i, "Digit" + i];
 const defaults = Object.fromEntries(Object.entries(controls).map(([k, v]) => [k, v[1]]));
 const presets = [
+  { scale: 0.5, texture: 1, shadow: 0, range: 68, density: 0.35, water: 0, rays: 0, aa: 0 },
   { scale: 0.62, texture: 1, shadow: 0, range: 74, density: 0.55, water: 0, rays: 0, aa: 0 },
   { scale: 0.8, texture: 2, shadow: 1, range: 104, density: 0.78, water: 1, rays: 0.55, aa: 0 },
   { scale: 1, texture: 4, shadow: 2, range: 140, density: 1, water: 1, rays: 0.82, aa: 1 },
   { scale: 1.15, texture: 8, shadow: 3, range: 196, density: 1.35, water: 2, rays: 1, aa: 1 },
 ];
 let settings = {
-  ...presets[2],
-  preset: 2,
+  ...presets[3],
+  preset: 3,
+  music: 0.32,
+  sprintZoom: 1,
+  debug: 0,
+  autoRange: 1,
   fps: 60,
   mouse: 1,
   fov: 73,
@@ -47,14 +55,16 @@ let settings = {
   fauna: 0.7,
   day: 90,
   keys: { ...defaults },
-  ...JSON.parse(localStorage.getItem("wk-options") || "{}"),
+  ...JSON.parse(localStorage.getItem("wk2-options") || "{}"),
 };
 for (const [action, code] of Object.entries(defaults))
   if (!settings.keys[action])
     settings.keys[action] = Object.values(settings.keys).includes(code)
-      ? ["KeyJ", "KeyK", "KeyL", "KeyU", "KeyY", "KeyM"].find((c) => !Object.values(settings.keys).includes(c))
+      ? ["KeyJ", "KeyK", "KeyL", "KeyU", "KeyY", "KeyM"].find(
+          (c) => !Object.values(settings.keys).includes(c),
+        )
       : code;
-const saveSettings = () => localStorage.setItem("wk-options", JSON.stringify(settings));
+const saveSettings = () => localStorage.setItem("wk2-options", JSON.stringify(settings));
 const difficulties = ["Исследователь", "Выживание", "Дикая природа", "Креатив"];
 const weatherNames = [
   "Ясно",
@@ -66,6 +76,9 @@ const weatherNames = [
   "Гроза",
   "Туман",
   "Сильный ветер",
+  "Снегопад",
+  "Метель",
+  "Иней",
 ];
 const weatherList = [
   [0, 0, 0.16, 0],
@@ -77,8 +90,11 @@ const weatherList = [
   [1, 0.87, 1, 0.49],
   [0.51, 0, 0.14, 1],
   [0.53, 0, 1, 0.15],
+  [0.71, 0.56, 0.32, 0.29],
+  [0.97, 1, 1, 0.85],
+  [0.15, 0, 0.13, 0.34],
 ];
-let survivalSave, creativeSave;
+
 let world,
   player,
   stats,
@@ -103,6 +119,31 @@ let world,
 function makeWorld(level = 1, preview = false) {
   let w = {
     level,
+    version: 2,
+    season: 1,
+    autoSeason: true,
+    nextSeason: 5760,
+    population: 1,
+    frequency: 1,
+    peopleCount: 10,
+    exact: level !== 2,
+    day: settings.day,
+    furniture: [],
+    folk: [],
+    story: 0,
+    flags: {},
+    book: { places: {}, plants: {}, animals: {}, secrets: {} },
+    quests: {},
+    notes: [],
+    photos: [],
+    route: [],
+    events: [],
+    nextEvent: 40,
+    bike: { x: 1010, z: 191, a: 1.7 },
+    ride: false,
+    shutter: false,
+    arrival: 0,
+
     seed: preview ? 879 : floor(Math.random() * 9e6),
     minutes: 456,
     elapsed: 0,
@@ -153,6 +194,7 @@ function makeWorld(level = 1, preview = false) {
   if (level === 3) Object.assign(w.player, { food: 100, water: 100, tired: 0, charge: 720 });
   if (level === 0)
     w.player.inv.push({ t: "pack", n: 1, q: 100 }, { t: "rope", n: 3, q: 100 }, { t: "kit", n: 1, q: 100 });
+  if (preview) Object.assign(w.player, { x: 866, z: 222, y: 13, yaw: 0 });
   return w;
 }
 function activate(w) {
@@ -171,49 +213,6 @@ function activate(w) {
   selected = 0;
 }
 activate(makeWorld(1, true));
-function openDB() {
-  return new Promise((resolve) => {
-    let req = indexedDB.open("KapaniForest1", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("forest");
-    req.onerror = () => resolve(null);
-    req.onsuccess = () => {
-      db = req.result;
-      let tx = db.transaction("forest"),
-        os = tx.objectStore("forest");
-      let run = os.get("run"),
-        free = os.get("creative");
-      tx.oncomplete = () => {
-        survivalSave = run.result;
-        creativeSave = free.result;
-        resolve();
-      };
-      tx.onabort = () => resolve();
-    };
-  });
-}
-function persist(w) {
-  let free = (w || world).level === 3,
-    key = free ? "creative" : "run",
-    backup = free ? "wk-creative-backup" : "wk-backup";
-  saved = w ? structuredClone(w) : null;
-  if (free) creativeSave = saved;
-  else survivalSave = saved;
-  if (!saved) saved = creativeSave || survivalSave;
-  localStorage.setItem("wk-recent", saved?.level === 3 ? "creative" : "run");
-  if (!db) {
-    localStorage.setItem(backup, JSON.stringify(w));
-    return;
-  }
-  let tx = db.transaction("forest", "readwrite"),
-    os = tx.objectStore("forest");
-  if (w) os.put(w, key);
-  else os.delete(key);
-  tx.onabort = () => {
-    localStorage.setItem(backup, JSON.stringify(w));
-    toast("Создана резервная копия в браузере");
-  };
-  tx.oncomplete = () => localStorage.removeItem(backup);
-}
 function save() {
   if (!dead && playing) {
     persist(world);
@@ -222,11 +221,12 @@ function save() {
   }
 }
 let playing = false,
-  records = JSON.parse(localStorage.getItem("wk-records") || "[]");
+  records = JSON.parse(localStorage.getItem("wk2-records") || "[]");
 const clockString = () =>
   [floor(world.minutes / 60) % 24, floor(world.minutes) % 60].map((n) => ("0" + n).slice(-2)).join(":");
 const id = () => ++world.uid;
-const daylight = () => smooth(-0.18, 0.27, sin((world.minutes / 720 - 0.25) * PI));
+const daylight = () =>
+  smooth(-0.18, 0.27, sin((world.minutes / 720 - 0.5) * PI) + [0.08, 0.24, -0.05, -0.29][world.season]);
 const keyLabel = (k) =>
   settings.keys[k]
     ?.replace("ArrowLeft", "←")

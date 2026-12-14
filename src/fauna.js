@@ -7,66 +7,42 @@ const species = {
   bird: ["Птица", 1, 5, 0x46372c, 0.19],
   crow: ["Ворона", 1, 6, 0x202327, 0.26],
 };
-const fauna = new Map(),
-  fur = {};
-function animalModel(t) {
-  let g = new T.Group(),
-    [, , , color, scale] = species[t],
-    m = (fur[t] ??= std(color)),
-    deer = t === "deer",
-    boar = t === "boar",
-    bird = ["crow", "bird"].includes(t),
-    hare = t === "hare";
-  let h = deer ? 0.93 : boar ? 0.61 : hare ? 0.48 : 0.69;
-  oval(g, m, 0, h, 0, 0.249, boar ? 0.38 : 0.294, 0.57);
-  oval(g, boar ? m : "white", 0, h - 0.137, 0.14, 0.19, 0.17, 0.34);
-  g.userData.legs = [];
-  if (bird) {
-    for (let s of [-1, 1]) g.userData.legs.push(oval(g, "black", s * 0.33, h, 0.02, 0.49, 0.051, 0.22));
-    oval(g, m, 0, h + 0.21, 0.43, 0.216, 0.225, 0.23);
-    oval(g, t === "crow" ? "black" : tan, 0, h + 0.2, 0.66, 0.07, 0.076, 0.166);
-  } else {
-    let y = h + (deer ? 0.58 : boar ? 0.088 : 0.24);
-    oval(g, m, 0, (h + y) * 0.5, 0.39, 0.192, 0.201 + (y - h) * 0.51, 0.242).rotation.x = 0.34;
-    oval(g, m, 0, y, 0.58, 0.185, 0.194, 0.214);
-    oval(g, m, 0, y - 0.059, 0.758, boar ? 0.152 : 0.116, 0.121, hare ? 0.076 : 0.182);
-    oval(g, "black", 0, y - 0.082, hare ? 0.825 : 0.912, 0.078, 0.06, 0.052);
-    for (let s of [-1, 1]) {
-      oval(g, "black", s * 0.153, y + 0.042, 0.696, 0.031);
-      oval(g, m, s * 0.122, y + 0.227, 0.54, 0.058, hare ? 0.32 : deer ? 0.155 : 0.113, 0.081).rotation.z =
-        -s * 0.43;
-      for (let j of [-1, 1]) {
-        let leg = new T.Group();
-        leg.position.set(s * 0.144, h - 0.09, j * 0.315);
-        g.add(leg);
-        g.userData.legs.push(leg);
-        oval(leg, m, 0, -h * 0.16, 0, boar ? 0.09 : 0.061, h * 0.292, 0.091);
-        oval(leg, "darkwood", 0, -h * 0.58, 0, 0.038, h * 0.249, 0.05);
-      }
-    }
-    oval(
-      g,
-      t === "fox" ? orange : m,
-      0,
-      h - 0.087,
-      -0.599,
-      0.099,
-      0.095,
-      ["wolf", "fox"].includes(t) ? 0.369 : 0.124,
-    ).rotation.x = -0.45;
-  }
-  g.scale.setScalar(scale);
-  scene.add(g);
-  return g;
+const fauna = new Map();
+species.frog = ["Травяная лягушка", 1, 1, 0, 1];
+species.squirrel = ["Белка", 1, 3, 0, 1];
+species.duck = ["Кряква", 1, 3, 0, 1];
+species.eagle = ["Хищная птица", 1, 10, 0, 1];
+const wildRig = {
+  squirrel: ["squirrel", 1.14],
+  frog: ["frog", 1.6],
+  duck: ["mallard", 0.69],
+  hare: ["mountain_hare", 1],
+  boar: ["wild_boar", 1],
+  deer: ["deer", 0.302],
+  wolf: ["Wolf", 0.335],
+  fox: ["fox", 0.196],
+  bird: ["bird", 0.00038],
+  crow: ["bird", 0.00078],
+  eagle: ["Eagle", 0.0021],
+};
+function animalModel(o) {
+  let [name, s] = wildRig[o.t];
+  return rig(
+    name,
+    s * (0.91 + (o.id % 13) * 0.014),
+    o.t === "crow" ? 0x363741 : o.id % 3 ? 0xfff2dd : 0xd5d0c3,
+  );
 }
 function wildlife() {
-  for (let m of fauna.values()) m.removeFromParent();
+  for (let m of fauna.values()) recycleRig(m);
   fauna.clear();
   if (world.animals.length) return;
   let r = rng(world.seed);
   function spawn(t, x, z) {
     world.animals.push({
       id: id(),
+      homeX: x,
+      homeZ: z,
       t,
       x,
       z,
@@ -79,27 +55,42 @@ function wildlife() {
       step: 0,
     });
   }
-  for (let i = 0; i < 550; i++) {
+  for (let i = 0; i < 290 * world.population; i++) {
     let x = (220 + r() * 1230) * S,
       z = (115 + r() * 755) * S;
     if (!inside(x / S, z / S) || waterAt(x, z)) continue;
     let t = choose(
-      ["deer", "deer", "boar", "hare", "hare", "hare", "fox", "bird", "bird", "bird", "crow", "bird"],
+      region(x, z) === 2
+        ? ["deer", "bird", "deer", "fox", "crow", "hare", "hare"]
+        : ["deer", "bird", "bird", "boar", "fox", "wolf", "hare", "crow"],
       r,
     );
     spawn(t, x, z);
-    if (t === "boar" && r() < 0.46) spawn(t, x + 2, z + 2);
+    if (t === "deer" && r() < 0.73) spawn(t, x + 2, z + 2);
   }
-  spawn("wolf", 1060 * S, 244 * S);
-  spawn("wolf", 592 * S, 491 * S);
-  spawn("deer", start.x + 20, start.z + 2.6);
-  spawn("crow", start.x + 9, start.z + 0.71);
-  for (let i = 0; i < 25; i++)
-    spawn(
-      choose(["hare", "deer", "bird", "fox", "crow"], r),
-      start.x + r() * 160 - 80,
-      start.z + r() * 88 - 26,
-    );
+  for (let i = 0; i < 9; i++) spawn("duck", 852 + r() * 37, 177 + r() * 27);
+  for (let j = 0; j < 11; j++) spawn("frog", 861 + j * 1.9, 219 + sin(j) * 1.8);
+  for (let j = 0; j < 32; j++) spawn("squirrel", 1030 + r() * 42, 395 + r() * 63);
+  spawn("hare", 1028, 194);
+  spawn("boar", 566, 390);
+  for (let [t, x, z] of [
+    ["deer", 1038, 201],
+    ["deer", 1041, 202],
+    ["fox", 1084, 256],
+    ["crow", 1018, 192],
+    ["wolf", 752, 478],
+    ["eagle", 783, 711],
+    ["eagle", 733, 405],
+    ["bird", 868, 218],
+    ["fox", 1033, 413],
+    ["deer", 1100, 527],
+    ["crow", 1186, 550],
+  ]) {
+    spawn(t, x, z);
+  }
+  for (let [, x, z] of places)
+    for (let j = 0; j < 4 * world.population; j++)
+      spawn(choose(["bird", "fox", "deer", "crow"], r), x + r() * 56 - 28, z + r() * 50 - 25);
 }
 function track(x, z, a, animal = false) {
   world.tracks.unshift({ x, z, a, y: elevation(x, z), animal });
@@ -111,16 +102,79 @@ function animals(dt, skip = false) {
     let d = dist(o, p),
       t = o.t,
       m = fauna.get(o.id),
-      bird = t === "bird" || t === "crow";
+      bird = ["bird", "crow", "eagle"].includes(t);
+    if (t === "frog") {
+      if (d > 25 || world.season === 3) {
+        if (m) {
+          recycleRig(m);
+          fauna.delete(o.id);
+        }
+        continue;
+      }
+      if (!m) {
+        m = animalModel(o);
+        fauna.set(o.id, m);
+      }
+      o.next -= dt;
+      if (o.next <= 0) {
+        o.a =
+          d < 2
+            ? Math.atan2(o.x - p.x, o.z - p.z)
+            : Math.atan2(o.homeX - o.x, o.homeZ - o.z) + Math.random() - 0.5;
+        o.next = 2 + Math.random() * 8;
+        o.flight = 0.48;
+        if (Math.random() < 0.3) sound("wooden_frog", 0.24, o, "fauna");
+      }
+      o.flight = max(0, o.flight - dt);
+      if (o.flight) {
+        o.x += sin(o.a) * dt;
+        o.z += cos(o.a) * dt;
+      }
+      m.position.set(o.x, max(11, elevation(o.x, o.z)) + 0.22 * sin((o.flight * PI) / 0.48), o.z);
+      m.rotation.y = o.a;
+      animateRig(m, o.flight ? "run" : "idle", dt);
+      if (d < 6 && inFrame(m.position, 0.036, 0.8)) discover("animals", t, species[t][0]);
+      continue;
+    }
+    if (t === "duck") {
+      if (d > 92 || world.season === 3) {
+        if (m) {
+          recycleRig(m);
+          fauna.delete(o.id);
+        }
+        continue;
+      }
+      if (!m) {
+        m = animalModel(o);
+        fauna.set(o.id, m);
+      }
+      o.next -= dt;
+      if (o.next < 0) {
+        o.a += Math.random() * 1.4 - 0.7;
+        o.next = 2 + Math.random() * 4;
+      }
+      if (d < 5) o.a = Math.atan2(o.x - p.x, o.z - p.z);
+      if (pondR(ponds[0], o.x, o.z) > 0.8) o.a = Math.atan2(870 - o.x, 181 - o.z);
+      o.state = d < 5 ? "flee" : daylight() < 0.2 ? "sleep" : "swim";
+      let v = o.state === "sleep" ? 0 : d < 5 ? 1.45 : 0.53;
+      o.x += sin(o.a) * v * dt;
+      o.z += cos(o.a) * v * dt;
+      m.position.set(o.x, 10.9 + sin(now * 2 + o.id) * 0.017, o.z);
+      m.rotation.y = o.a;
+      animateRig(m, o.state === "sleep" ? "sleep" : "idle", dt);
+      if (d < 37 && m.userData.mixer && inFrame(m.position, 0.22, 0.81))
+        discover("animals", t, species[t][0]);
+      continue;
+    }
     if (d > 71) {
       if (m) {
-        m.removeFromParent();
+        recycleRig(m);
         fauna.delete(o.id);
       }
       if (frame % 120 === 0 || skip) {
         let x = o.x + sin(o.a) * 3,
           z = o.z + cos(o.a) * 3;
-        if (inside(x / S, z / S) && !waterAt(x, z)) {
+        if (inside(x / S, z / S) && !waterAt(x, z) && hypot(x - o.homeX, z - o.homeZ) < 44) {
           o.x = x;
           o.z = z;
         } else o.a += 2;
@@ -128,11 +182,38 @@ function animals(dt, skip = false) {
       continue;
     }
     if (!m) {
-      m = animalModel(t);
+      m = animalModel(o);
       fauna.set(o.id, m);
     }
     o.next -= dt;
     o.cool -= dt;
+    if (t === "squirrel" && d < 12) {
+      let tr = null,
+        range = 8;
+      for (let c of colliders) {
+        let r = dist(c, o);
+        if (r < range) {
+          tr = c;
+          range = r;
+        }
+      }
+      if (tr) {
+        let a = Math.atan2(tr.x - o.x, tr.z - o.z),
+          move = clamp(range - 0.38, 0, dt * 2.38);
+        o.x += sin(a) * move;
+        o.z += cos(a) * move;
+        o.flight = mix(o.flight, range < 0.46 ? 2.32 : 0, min(1, dt * 3));
+        m.position.set(o.x, elevation(o.x, o.z) + o.flight, o.z);
+        m.rotation.set(o.flight > 0 ? -0.98 : 0, a, 0, "YXZ");
+        animateRig(m, move ? "run" : "idle", dt);
+        if (inFrame(m.position, 0.12, 0.75)) discover("animals", t, species[t][0]);
+        continue;
+      }
+    }
+    if (t === "squirrel") {
+      o.flight = max(0, o.flight - dt * 2);
+      m.rotation.x = 0;
+    }
     let panic = d < (bird ? 5 : t === "boar" ? 4 : 10) * (running ? 1.65 : crouch ? 0.63 : 1);
     let danger =
       !creative() &&
@@ -141,6 +222,14 @@ function animals(dt, skip = false) {
       (t === "boar" || t === "wolf") &&
       d < 4.6 &&
       (o.hp < species[t][1] || (d < 2.65 && o.cool <= 0));
+    if (!bird && t !== "wolf" && frame % 15 === 0) {
+      let predator = world.animals.find((a) => a.t === "wolf" && dist(o, a) < 13);
+      if (predator) {
+        o.a = Math.atan2(o.x - predator.x, o.z - predator.z);
+        o.next = 2;
+        o.state = "flee";
+      }
+    }
     if (danger || panic) {
       if (o.state !== "flee" && o.state !== "charge" && o.cool <= 0) {
         let soundName = bird ? "craw" : t === "boar" ? "mobs_pig_angry" : t === "wolf" ? "wolves" : "grass";
@@ -150,9 +239,16 @@ function animals(dt, skip = false) {
       o.a = Math.atan2(o.x - p.x, o.z - p.z) + (danger ? PI : 0);
       o.next = 2.6;
     } else if (o.next <= 0) {
-      o.a += Math.random() * 3 - 1.5;
+      o.a = Math.atan2(o.homeX - o.x, o.homeZ - o.z) + (Math.random() - 0.5) * 2.8;
+      if (t === "deer") {
+        let friend = world.animals.find((a) => a !== o && a.t === t && dist(a, o) < 26 && dist(a, o) > 7);
+        if (friend) o.a = Math.atan2(friend.x - o.x, friend.z - o.z);
+      }
       o.state =
-        Math.random() < (daylight() < 0.35 && t !== "wolf" ? 0.6 : 0.24) ? "rest" : choose(["walk", "graze"]);
+        Math.random() <
+        ((daylight() < 0.35 && t !== "wolf") || world.rain > 0.4 || world.season === 3 ? 0.71 : 0.24)
+          ? "rest"
+          : choose(["walk", "graze"]);
       o.next = 2 + Math.random() * 9;
     }
     if (danger && d < 1.22 && o.cool < 0 && !skip) {
@@ -163,7 +259,11 @@ function animals(dt, skip = false) {
     }
     let sprint = o.state === "flee" || o.state === "charge",
       v = sprint ? species[t][2] : o.state === "walk" ? 0.69 : o.state === "graze" ? 0.158 : 0;
-    if (bird) o.flight = mix(o.flight, sprint ? 6 : 0, min(dt * 1.86, 1));
+    if (t === "eagle") {
+      v = 5;
+      o.a += dt * 0.25;
+    }
+    if (bird) o.flight = mix(o.flight, t === "eagle" ? 16 : sprint ? 6 : 0, min(dt * 1.86, 1));
     let x = o.x + sin(o.a) * v * dt,
       z = o.z + cos(o.a) * v * dt;
     if (o.flight > 2 || (inside(x / S, z / S) && !waterAt(x, z) && !blocked(x, z, elevation(x, z)))) {
@@ -174,14 +274,35 @@ function animals(dt, skip = false) {
       track(o.x, o.z, o.a, true);
       o.step = world.elapsed + 2.4;
     }
-    m.position.set(o.x, elevation(o.x, o.z) + o.flight + (sprint ? 0.052 * abs(sin(now * 12)) : 0), o.z);
-    m.rotation.y = o.a;
-    m.rotation.x = o.state === "graze" ? 0.24 : 0;
-    for (let [i, l] of m.userData.legs.entries()) {
-      let swing = sin(now * (sprint ? 15 : 6)) * (sprint ? 0.64 : v ? 0.26 : 0.025);
-      if (bird) l.rotation.z = (i ? 1 : -1) * (o.flight > 0 ? swing : 1.17);
-      else l.rotation.x = i === 0 || i === 3 ? swing : -swing;
-    }
+    m.position.set(o.x, floorAt(o.x, o.z, 100) + o.flight + (t === "eagle" ? 0.52 : bird ? 0.06 : 0), o.z);
+    m.rotation.y = o.a + (t === "bird" || t === "crow" ? PI : 0);
+    animateRig(
+      m,
+      t === "squirrel" || t === "hare" || t === "boar"
+        ? sprint
+          ? "run"
+          : v > 0.2
+            ? "walk"
+            : o.state === "graze"
+              ? "eat"
+              : daylight() < 0.2
+                ? "sleep"
+                : "idle"
+        : bird
+          ? t === "eagle"
+            ? "Flying"
+            : "ArmatureAction"
+          : sprint
+            ? "Gallop"
+            : v > 0.2
+              ? "Walk"
+              : o.state === "graze"
+                ? "Idle_2"
+                : "Idle",
+      dt,
+      bird && o.flight < 0.08 ? 0.1 : sprint ? 1.42 : v ? 0.95 : 0.8,
+    );
+    if (d < 36 && m.userData.mixer && inFrame(m.position, 0.4, 0.7)) discover("animals", t, species[t][0]);
   }
 }
 function encounter(o) {
@@ -197,7 +318,7 @@ function encounter(o) {
     return;
   }
   stats.hunt[o.t] = (stats.hunt[o.t] || 0) + 1;
-  fauna.get(o.id)?.removeFromParent();
+  recycleRig(fauna.get(o.id));
   fauna.delete(o.id);
   world.animals.splice(world.animals.indexOf(o), 1);
   give(stack("meat", o.t === "hare" ? 1 : 3), true);

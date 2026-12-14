@@ -36,10 +36,10 @@ function natureInit() {
   houseSign = labelMaterial("КАПАНИ • 5", "#324642", "#e4dfc7");
   let r = rng(7245);
   let signs = [
-    ["КАПАНИ", 1025, 189, 4.52],
-    ["САД № 4", 732, 483, 3.18],
+    ["ЛЕСНИЧЕСТВО", 1033, 193, 4.14],
+    ["САД № 4", 577, 370, 3.18],
     ["НЕ СОРИТЬ", 357, 719, 4.88],
-    ["САД № 6", 898, 527, 1.62],
+    ["КОРДОН →", 891, 526, 1.62],
   ];
   for (let [text, u, v, a] of signs) {
     let g = new T.Group(),
@@ -78,7 +78,7 @@ function natureInit() {
     }
   }
 
-  for (let p of ponds) waterMesh(p.x, p.y, p.z, p.a * 1.59, p.b * 1.16, p === ponds[1]).rotation.z = p.rot;
+  for (let p of ponds) waterMesh(p.x, p.y, p.z, p.a * 1.11, p.b * 1.11, p === ponds[1]).rotation.z = p.rot;
   for (let i = 0; i < 94; i++) {
     let x = (749 + r() * 88) * S,
       z = (719 + r() * 15) * S;
@@ -129,8 +129,10 @@ function reflections() {
       closest = a;
     }
     let u = a.o.material.uniforms;
+    u.move.value = world.season === 3 ? 0 : a.y === 6 ? 0.09 : 1;
+    u.base.value.set(world.season === 3 ? 0xa0b8c4 : a.y === 6 ? 0x353921 : 0x2e5149);
     u.light.value = daylight() * 0.91 + 0.08;
-    u.reflect.value = settings.water && d < 78 && !underwater ? 1 : 0;
+    u.reflect.value = world.season !== 3 && settings.water && d < 78 && !underwater ? 1 : 0;
   }
   if (!closest || !settings.water || underwater || frame % (settings.water === 2 ? 2 : 4) !== 0) return;
   let h = closest.y;
@@ -208,15 +210,17 @@ function particles(dt) {
   let p = player,
     w = world,
     count = floor(w.rain * 980);
+  snowCover.value = w.season === 3 ? 1 : w.weather === 11 ? 0.48 : 0;
+  dust.visible = w.season !== 3 && !roofed;
   rainGeo.setDrawRange(0, count * 2);
   rainObj.visible = count > 0;
   for (let i = 0; i < count; i++) {
     let j = i * 6,
       x = p.x + ((i * 45.23 + now * w.wind * 3) % 24) - 12,
       z = p.z + ((i * 7.825) % 24) - 12,
-      y = p.y + 12 - ((now * 13 + i * 1.27) % 15);
+      y = p.y + 12 - ((now * (w.season === 3 ? 2.5 : 13) + i * 1.27) % 15);
     if (y < p.y + 4 && sheltered(x, z, y)) y -= 17;
-    rainData.set([x, y, z, x - 0.087 * w.wind, y + 0.446, z], j);
+    rainData.set([x, y, z, x - 0.087 * w.wind, y + (w.season === 3 ? 0.065 : 0.446), z], j);
   }
   rainGeo.attributes.position.needsUpdate = true;
   dust.material.size = daylight() < 0.4 ? 0.098 : 0.049;
@@ -229,6 +233,7 @@ function particles(dt) {
   }
   dustGeo.attributes.position.needsUpdate = true;
   for (let [i, m] of leaves.entries()) {
+    m.visible = w.season === 2 || (w.wind > 0.8 && w.season !== 3);
     if (m.position.y < p.y - 2 || dist(m.position, p) > 16) {
       m.position.set(p.x + Math.random() * 20 - 10, p.y + Math.random() * 12, p.z + Math.random() * 20 - 10);
     }
@@ -237,7 +242,7 @@ function particles(dt) {
     m.rotation.set(now * 2 + i, i, now * 1.18);
   }
   for (let [i, b] of winged.entries()) {
-    b.visible = daylight() > 0.4 && w.rain < 0.3;
+    b.visible = !roofed && w.season !== 3 && daylight() > 0.4 && w.rain < 0.3;
     b.position.set(
       floor(p.x / 15) * 15 + cos(i * 187) * 17 + sin(now * 0.6 + i) * 3,
       p.y + 1.3 + sin(i + now * 2) * 0.4,

@@ -80,6 +80,7 @@ function stash() {
   if ((storage.t === "rack") !== bulky.includes(o.t))
     return toast(storage.t === "rack" ? "Только крупные грузы" : "Для груза нужна дровница");
   if (!insert(storage.store, o, capacity(storage))) return toast("Хранилище заполнено");
+  world.flags.stored = true;
   consume(selected, o.n);
   rebuild();
   inventory();
@@ -88,11 +89,13 @@ function takeStored(i) {
   let o = storage.store[i];
   if (o && give(o)) {
     storage.store[i] = null;
+    world.flags.stored = true;
     rebuild();
     inventory();
   }
 }
 function inventory() {
+  world.flags.bag = true;
   let p = player,
     o = selected < 0 ? p.load : p.inv[selected],
     t = o?.t;
@@ -190,7 +193,7 @@ function ingredients(c) {
     .join(" · ");
 }
 function recipeMenu() {
-  if (creative()) return resourceMenu();
+  if (creative() && !world.story) return resourceMenu();
   panel(
     "craft",
     "Создание предметов",
@@ -256,6 +259,7 @@ function manage(b) {
     metric("Прочность", Math.ceil(b.hp) + " / " + (b.reinforced ? 180 : 100)) +
       '<div class="actions">' +
       btn(creative() ? "Починить" : "Починить · 1 ветка", "repair(managing)") +
+      btn("Переместить", "moveStructure()") +
       btn("Разобрать", "dismantle(managing)") +
       "</div>",
     true,
@@ -274,6 +278,9 @@ function restMenu() {
       " · " +
       (heated ? "у очага" : "без обогрева") +
       '</p><div class="actions">' +
+      (world.story === 4 && nightReady() && roofed
+        ? btn("До утра", "sleepFor(((1860-world.minutes%1440)%1440||1440)/60)", true)
+        : "") +
       [1, 3, 6, 9].map((n) => btn("Спать " + n + " ч", "sleepFor(" + n + ")")).join("") +
       "</div>",
     true,
@@ -294,6 +301,7 @@ function hud() {
     ["water", "#9bc7d7"],
     ["st", "#bdce91"],
   ]
+    .filter(([k]) => (k === "st" ? p.st < 285 : p[k] < 61))
     .map(
       ([k, c]) =>
         '<span class="vital" style="--v:' +
@@ -352,5 +360,7 @@ function hud() {
   else if (focusObj)
     msg = hint("use", focusObj.text) + (focusObj.manage ? "  " + hint("manage", "Осмотреть") : "");
   else if (!document.pointerLockElement && !dragging && !activeItem) msg = "Щёлкните для обзора мышью";
+  if (world.ride || (world.story === 1 && world.arrival < 18)) msg = "";
   if ($("#prompt").innerHTML !== msg) $("#prompt").innerHTML = msg;
+  expeditionHUD();
 }
