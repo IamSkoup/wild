@@ -1,7 +1,8 @@
 // Local reflected scene for water and puddles.
 const mirror = new T.WebGLRenderTarget(448, 256, { type: T.HalfFloatType }),
   refCam = new T.PerspectiveCamera(),
-  waterObjects = [];
+  waterObjects = [],
+  poolDisc = new T.CircleGeometry(1, 28);
 function waterMesh(x, y, z, w, h, swamp = false, puddle = false) {
   let m = new T.ShaderMaterial({
     side: T.DoubleSide,
@@ -23,11 +24,19 @@ function waterMesh(x, y, z, w, h, swamp = false, puddle = false) {
  vec3 c=mix(vec3(.42,.53,.57)*light,texture2D(img,clamp(uv,.004,.996)).rgb,reflect);
  gl_FragColor=vec4(mix(base*light,c,.33+.57*f)+.009*(u+v)*light,.87);}`,
   });
-  let o = add(fixed, new T.CircleGeometry(1, 64), m, x, y, z);
+  let o = add(fixed, puddle ? poolDisc : new T.CircleGeometry(1, 64), m, x, y, z);
   o.rotation.x = -PI / 2;
   o.scale.set(w, h, 1);
   o.castShadow = false;
-  waterObjects.push({ o, x, z, y, puddle });
+  let info = { o, x, z, y, puddle, w, h };
+  waterObjects.push(info);
+  if (puddle)
+    for (let i = floor((x - w) / 8); i <= floor((x + w) / 8); i++)
+      for (let j = floor((z - h) / 8); j <= floor((z + h) / 8); j++) {
+        let k = i + j * 256;
+        if (!roadPools.has(k)) roadPools.set(k, []);
+        roadPools.get(k).push(info);
+      }
   return o;
 }
 const rockTops = [];
@@ -100,38 +109,52 @@ function natureInit() {
     rockTops.push({ x, z, y: o.position.y, a: o.rotation.y, w: o.scale.x, h: o.scale.y, d: o.scale.z });
   }
   for (let l of paths)
-    for (let i = 2; i < l.length; i += 7) {
-      let [u, v] = l[i],
-        x = u * S,
-        z = v * S,
-        y = elevation(x, z);
-      let o = waterMesh(x, y + 0.027, z, 0.44 + r() * 0.54, 0.24 + r() * 0.3, false, true);
-      o.rotation.set(-PI / 2, 0, 0);
-      o.quaternion.setFromUnitVectors(
-        V(0, 0, 1),
-        V(
-          elevation(x - 0.5, z) - elevation(x + 0.5, z),
-          1,
-          elevation(x, z - 0.5) - elevation(x, z + 0.5),
-        ).normalize(),
-      );
+    for (let i = 1; i < l.length; i++) {
+      let [a, b] = l[i - 1],
+        [u, v] = l[i],
+        length = hypot(u - a, v - b);
+      for (let j = 5 + r() * 8; j < length; j += 12 + r() * 24) {
+        let x = mix(a, u, j / length) + r() - 0.5,
+          z = mix(b, v, j / length) + r() - 0.5,
+          y = elevation(x, z);
+        if (slope(x, z) > 0.29 || (abs(x - 1090) < 2 && abs(z - 294) < 20) || waterAt(x, z)) continue;
+        let o = waterMesh(x, y + 0.027, z, 0.44 + r() * 0.54, 0.24 + r() * 0.3, false, true);
+        o.rotation.set(-PI / 2, 0, 0);
+        o.quaternion.setFromUnitVectors(
+          V(0, 0, 1),
+          V(
+            elevation(x - 0.5, z) - elevation(x + 0.5, z),
+            1,
+            elevation(x, z - 0.5) - elevation(x, z + 0.5),
+          ).normalize(),
+        );
+      }
     }
 }
 function reflections() {
   let closest = null,
     near = 100;
   for (let a of waterObjects) {
+    if (abs(a.x - player.x) > (a.puddle ? 28 : 124) || abs(a.z - player.z) > (a.puddle ? 28 : 124)) {
+      a.o.visible = false;
+      continue;
+    }
     let d = dist(a, player);
-    a.o.visible = d < (a.puddle ? 26 : 123) && (!a.puddle || world.wet > 0.29);
+    a.o.visible = d < (a.puddle ? 26 : 123) && (!a.puddle || (world.wet > 0.3 && world.season !== 3));
     if (!a.o.visible) continue;
     if (d < near) {
       near = d;
       closest = a;
     }
     let u = a.o.material.uniforms;
+    if (a.puddle) {
+      let f = sqrt(clamp((world.wet - 0.3) / 0.7));
+      a.o.scale.set(a.w * f, a.h * f, 1);
+    }
     u.move.value = world.season === 3 ? 0 : a.y === 6 ? 0.09 : 1;
     u.base.value.set(world.season === 3 ? 0xa0b8c4 : a.y === 6 ? 0x353921 : 0x2e5149);
     u.light.value = daylight() * 0.91 + 0.08;
+    if (a.puddle) u.light.value += beamStrength(a.x, a.z) * 0.68;
     u.reflect.value = world.season !== 3 && settings.water && d < 78 && !underwater ? 1 : 0;
   }
   if (!closest || !settings.water || underwater || frame % (settings.water === 2 ? 2 : 4) !== 0) return;
@@ -158,11 +181,19 @@ function reflections() {
   for (let { o } of visible) o.visible = true;
 }
 const rainGeo = new T.BufferGeometry(),
+  rainTint = new Float32Array(980 * 6),
   rainData = new Float32Array(980 * 6),
   rainObj = new T.LineSegments(
     rainGeo,
-    new T.LineBasicMaterial({ color: 0xb5c2c5, transparent: true, opacity: 0.39 }),
+    new T.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.39 }),
   );
+function beamStrength(x, z) {
+  let c = world.niva;
+  if (c.lights < 2 || !power(c)) return 0;
+  let [u, v] = carLocal(c, x, z);
+  return v < -1.7 ? clamp(1 - abs(u) / (0.9 - v * 0.44)) * clamp(1 + v / (c.lights === 3 ? 55 : 29)) : 0;
+}
+rainGeo.setAttribute("color", new T.BufferAttribute(rainTint, 3));
 rainGeo.setAttribute("position", new T.BufferAttribute(rainData, 3));
 rainObj.frustumCulled = false;
 scene.add(rainObj);
@@ -219,9 +250,12 @@ function particles(dt) {
       x = p.x + ((i * 45.23 + now * w.wind * 3) % 24) - 12,
       z = p.z + ((i * 7.825) % 24) - 12,
       y = p.y + 12 - ((now * (w.season === 3 ? 2.5 : 13) + i * 1.27) % 15);
-    if (y < p.y + 4 && sheltered(x, z, y)) y -= 17;
+    if (y < p.y + 4 && (sheltered(x, z, y) || inNiva(x, z, y, 0.09))) y -= 17;
+    let glow = beamStrength(x, z) * clamp(1 - abs(y - w.niva.y - 0.8) * 0.41);
+    for (let k = 0; k < 2; k++) rainTint.set([0.67 + glow * 1.6, 0.74 + glow * 1.37, 0.79 + glow], j + k * 3);
     rainData.set([x, y, z, x - 0.087 * w.wind, y + (w.season === 3 ? 0.065 : 0.446), z], j);
   }
+  rainGeo.attributes.color.needsUpdate = true;
   rainGeo.attributes.position.needsUpdate = true;
   dust.material.size = daylight() < 0.4 ? 0.098 : 0.049;
   dust.material.opacity = (1 - world.rain) * 0.78;

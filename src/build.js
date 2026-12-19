@@ -119,6 +119,12 @@ function sheltered(x, z, y) {
   );
 }
 function protection() {
+  if(world.niva?.inside){
+    roofed=true;
+    shelter=.94-.74*vent(world.niva);
+    heated=warmth(world.niva)>.18;
+    return;
+  }
   let { x, z, y } = player;
   roofed = sheltered(x, z, y);
   heated = !!nearBuild("fire", 4);

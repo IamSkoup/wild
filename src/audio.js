@@ -60,7 +60,21 @@ function ambience() {
     w = world,
     quiet = 1 - shelter * 0.76;
   master.gain.setTargetAtTime(dead ? 0 : settings.volume, t, 0.15);
-  filter.frequency.setTargetAtTime(underwater ? 450 : p.hp < 25 ? 1180 : roofed ? 4300 : 18500, t, 0.12);
+  filter.frequency.setTargetAtTime(
+    underwater
+      ? 450
+      : p.hp < 25
+        ? 1180
+        : world.niva?.inside
+          ? world.niva.cam
+            ? 18500
+            : 1900 + vent(world.niva) * 14500
+          : roofed
+            ? 4300
+            : 18500,
+    t,
+    0.12,
+  );
   ac.listener.setPosition(p.x, p.y + 1.6, p.z);
   ac.listener.setOrientation(sin(p.yaw), 0, -cos(p.yaw), 0, 1, 0);
   function bed(k, v, channel = "nature") {
@@ -75,7 +89,7 @@ function ambience() {
   bed("breath", clamp((47 - p.st) / 53 + (40 - p.hp > 0 ? 0.35 : 0)) * 0.69, "actions");
   bed("heartbeat", trial ? 0.75 : clamp((54 - p.hp) / 52) * 0.86, "actions");
   bed("scuba", underwater ? 0.45 : 0);
-  bed("fire_small", heated ? 0.39 : 0);
+  bed("fire_small", heated && !world.niva.inside ? 0.39 : 0);
   bed("water.1", clamp(1 - ditch(p.x, p.z) / 10) * 0.23 * quiet);
   if (now > birdAt) {
     let a = Math.random() * tau,

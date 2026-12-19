@@ -102,7 +102,8 @@ function pause() {
       btn("Сохранения", "savePanel()") +
       btn("Карта и маршрут", "mapPanel()") +
       btn("Полевой дневник", "journal()") +
-      (!world.ride && !ghost && !task && !trial
+      btn("Нива · Управление", "nivaHelp()") +
+      (!world.niva.inside && !world.ride && !ghost && !task && !trial
         ? btn("Свободная камера", "resume();toggleCamera(true)")
         : "") +
       (creative() ? btn("Время и погода", "tuneWorld()") : "") +
@@ -209,6 +210,7 @@ function options(tab = 0) {
       ["fps", "Предел кадров в секунду", 30, 144, 6],
     ],
     [
+      ["physics", "Физика Нивы", "Низкая|Средняя|Высокая|Максимальная"],
       ["mouse", "Чувствительность мыши", 0.2, 3, 0.05],
       ["fov", "Угол обзора", 55, 108, 1],
       ["sprintZoom", "Поле зрения при беге", "Постоянное|Динамическое"],

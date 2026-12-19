@@ -240,6 +240,11 @@ function elevation(x, z) {
     smooth(570, 696, v) *
     (14 - 19 * smooth(715 + 3 * sin(0.27 * u), 732 + 3 * sin(0.27 * u), v));
   y += 0.13 * sin(x * 0.315 + sin(z * 0.52)) * 0.9 * cos(z * 0.47) * smooth(1, 5, d);
+  // Shallow washboard, twin channels and a smoother approach to the bridge.
+  if (d < 2.7 && (z > 490 || sample(highwayGrid, x, z) > 2.6)) {
+    let shoulders = 1 - smooth(1.1, 2.7, d);
+    y += shoulders * (0.038 * sin(0.89 * x + 0.59 * z) * cos(1.14 * z) - 0.043 * exp(-((d - 0.73) ** 2) * 6));
+  }
   y -= 0.09 * (1 - smooth(0.8, 2.7, d));
   for (let p of ponds)
     if (abs(x - p.x) < 90 && abs(z - p.z) < 118) {
@@ -248,6 +253,14 @@ function elevation(x, z) {
       let edge = p.y + min(1.86, (r - 1) * (r > 1 ? 4 : 5));
       y = mix(edge, y, smooth(1.08, 1.64, r));
     }
+  if (abs(x - 1090) < 4 && abs(z - 294) < 24)
+    y = mix(
+      y,
+      13.1,
+      (1 - smooth(1.64, 3.9, abs(x - 1090))) *
+        smooth(16, 17.5, abs(z - 294)) *
+        (1 - smooth(18, 24, abs(z - 294))),
+    );
   return mix(11, y, smooth(12, 31, max(abs(x - house.x), abs(z - house.z))));
 }
 function slope(x, z) {

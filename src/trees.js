@@ -61,9 +61,11 @@ class Shape {
       }
   }
 }
+const vehicleFootprint={value:new T.Vector4(-10,-10,0,1)};
 function sway(m, f, grass = false) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { wkTime: animTime, wkWind: strength });
+    s.uniforms.carXZ=vehicleFootprint;
     s.uniforms.frost = snowCover;
     s.fragmentShader =
       "uniform float frost;\n" +
@@ -77,12 +79,12 @@ function sway(m, f, grass = false) {
         "#include <normal_fragment_begin>\nnormal *= faceDirection;",
       );
     s.vertexShader =
-      "uniform float wkTime,wkWind;\n" +
+      "uniform vec4 carXZ;uniform float wkTime,wkWind;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
  vec3 wp=(instanceMatrix*vec4(position,1.)).xyz;
- ${grass ? "transformed.y-=max(position.y+.10,0.)*smoothstep(17.,24.,distance(wp.xz,cameraPosition.xz));" : ""}
+ ${grass ? "vec2 toCar=wp.xz-carXZ.xy; if(abs(dot(toCar,carXZ.wz))<1.03 && abs(dot(toCar,vec2(-carXZ.z,carXZ.w)))<1.97)transformed.y-=3.;transformed.y-=max(position.y+.10,0.)*smoothstep(17.,24.,distance(wp.xz,cameraPosition.xz));" : ""}
  float sway=(sin(wp.x*.63+wkTime*1.94+wp.z*.34)+.35*sin(wp.z*2.7+wkTime*3.32)) * wkWind;
  transformed.x+=sway*${f.toFixed(4)}*${grass ? "uv.y*uv.y" : "clamp(position.y*.29,0.,1.)"};
  transformed.z+=sway*${(f * 0.32).toFixed(4)}*uv.y;`,

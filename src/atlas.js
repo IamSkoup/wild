@@ -27,6 +27,7 @@ function mapPanel() {
     [580, 366],
   ])
     ctx.fillRect(x - 4, z - 4, 9, 8);
+  label(world.niva.x,world.niva.z-6,"Нива", "#913717",19);
   if (!world.ride) label(world.bike.x, world.bike.z + 31, "Велосипед", "#405c47", 16);
   ctx.strokeStyle = "#b34725";
   ctx.lineWidth = 3;

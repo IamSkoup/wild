@@ -10,10 +10,13 @@ ground.onBeforeCompile = (s) => {
     snow: snowCover,
   });
   s.vertexShader =
-    "attribute vec3 land;varying vec3 landV;varying vec3 worldV;\n" +
-    s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nlandV=land;worldV=position;");
+    "attribute vec3 land;attribute vec2 surface;varying vec2 soilV;varying vec3 landV;varying vec3 worldV;\n" +
+    s.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nlandV=land;soilV=surface;worldV=position;",
+    );
   s.fragmentShader =
-    "varying vec3 landV;varying vec3 worldV;uniform sampler2D dirt,litter,cliff;uniform float wet,snow;\n" +
+    "varying vec2 soilV;varying vec3 landV;varying vec3 worldV;uniform sampler2D dirt,litter,cliff;uniform float wet,snow;\n" +
     s.fragmentShader
       .replace(
         "#include <map_fragment>",
@@ -29,6 +32,12 @@ ground.onBeforeCompile = (s) => {
  base=mix(base,gr*vec3(1.46,1.57,.82)+vec3(.044,.058,.009),farGrass*clamp(1.12-landV.y*1.35,0.,.91));
  vec3 track=mix(base,mud*vec3(.87,.77,.65),.66+.34*wheel);
  base=mix(base,track*mix(1.09,.72,wheel),path);
+ float viscous=clamp(.46+.25*sin(worldV.x*.31+worldV.z*.27)+.2*cos(worldV.z*.61-worldV.x*.18),0.,1.);
+ float soak=smoothstep(.23,.96,wet)*viscous;
+ base=mix(base,vec3(.11,.058,.026)*(.55+mud.r),soak*(.18+.82*path));
+ base=mix(base,vec3(.47,.33,.167)*(.52+mud.g),soilV.y*(1.-path));
+ float asphalt=soilV.x*(1.-smoothstep(1.68,2.11,rd));
+ base=mix(base,vec3(.082,.084,.079)*(.75+.48*mud.g+.29*gr.r),asphalt);
  base=mix(base,texture2D(cliff,vMapUv+vec2(0.,worldV.y*.18)).rgb,smoothstep(.24,.61,1.-normal.y*.0-abs(normalize(cross(dFdx(worldV),dFdy(worldV))).y)));
  base=mix(base,vec3(.68,.76,.84)*(.85+gr.g),snow*(.97-.29*path));diffuseColor.rgb=base*landV.z*(1.-wet*.44);`.replace(
           "normal.y*.0",
@@ -37,7 +46,7 @@ ground.onBeforeCompile = (s) => {
       )
       .replace(
         "#include <roughnessmap_fragment>",
-        "#include <roughnessmap_fragment>\nroughnessFactor-=wet*.66;",
+        "#include <roughnessmap_fragment>\nroughnessFactor=max(.12,roughnessFactor-wet*(.55+.22*asphalt+.33*soak));",
       );
 };
 const C = 32,
@@ -150,6 +159,7 @@ function patch(cx, cz, far = false) {
   const elevs = [],
     uvs = [],
     indices = [],
+    surface = [],
     land = [];
   const step = far ? 4 : 1,
     cols = C / step;
@@ -168,11 +178,9 @@ function patch(cx, cz, far = false) {
       let n = elevs.length / 3;
       elevs.push(x, y, z);
       uvs.push(x / 3.7, z / 3.7);
-      land.push(
-        sample(highwayGrid, x, z) < 4 ? d * 0.76 : d * 1.69,
-        [3, 9].includes(k) ? 0.68 : k === 4 ? 0.4 : 0.08,
-        ao,
-      );
+      let wide = sample(highwayGrid, x, z) < 4;
+      surface.push(wide && z < 490 ? 1 : 0, k === 7 || ditch(x, z) < 2 ? 1 : 0);
+      land.push(wide ? d * 0.76 : d * 1.22, [3, 9].includes(k) ? 0.68 : k === 4 ? 0.4 : 0.08, ao);
       if (i && j) indices.push(n - cols - 2, n - 1, n, n - cols - 2, n, n - cols - 1);
     }
   if (far) {
@@ -189,6 +197,7 @@ function patch(cx, cz, far = false) {
         for (let k of [a, b]) {
           elevs.push(elevs[k * 3], elevs[k * 3 + 1] - 3, elevs[k * 3 + 2]);
           uvs.push(uvs[k * 2], uvs[k * 2 + 1]);
+          surface.push(0, 0);
           land.push(10, 0.4, 0.75);
         }
         indices.push(a, b, n, b, n + 1, n);
@@ -199,6 +208,7 @@ function patch(cx, cz, far = false) {
     ["position", elevs, 3],
     ["uv", uvs, 2],
     ["land", land, 3],
+    ["surface", surface, 2],
   ])
     geo.setAttribute(k, new T.Float32BufferAttribute(arr, l));
   geo.setIndex(indices);
@@ -250,6 +260,7 @@ function detail(o) {
     if (
       clearSite(x, z) ||
       (abs(x - house.x) < 6.8 && abs(z - house.z) < 5.6) ||
+      (sample(highwayGrid, x, z) < 2.6 && z < 490) ||
       abs(d - 0.85) < 0.42 ||
       (d < 1.73 && r() < 0.91)
     )

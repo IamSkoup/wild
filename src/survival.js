@@ -93,7 +93,7 @@ function climate(dt) {
   if (w.autoSeason && w.minutes >= w.nextSeason) setSeason((w.season + 1) % 4);
   let a = weatherList[w.weather];
   for (let [i, k] of ["cloud", "rain", "wind", "mist"].entries()) w[k] = mix(w[k], a[i], 1 - exp(-dt / 7.6));
-  w.wet = clamp(w.wet + dt * (w.rain * 0.025 - 0.0027 * daylight()));
+  w.wet = clamp(w.wet + dt * ((w.season === 3 ? 0 : w.rain * 0.025) - 0.0008 - 0.0027 * daylight()));
   if (w.weather === 6 && Math.random() < 0.046 * dt && !sleeping) {
     flash = 3;
     setTimeout(() => sound("lightning_thunder", 0.72, null, "nature"), 550);
@@ -275,6 +275,8 @@ function movement(dt) {
   running = !!(move && keys.run && !crouch && !exhausted && !swim && !p.load);
   let bush = bushes.some((b) => abs(x - b.x) < 1.6 && abs(z - b.z) < 1.6 && dist(b, p) < b.r);
   let rough = d < 2 ? 1 : bush ? 0.52 : k === 9 ? 0.45 : k === 3 ? 0.74 : k === 4 ? 0.82 : 0.89;
+  let footing = contact(x, z, h, true);
+  rough *= 1 - 0.31 * footing.mud - min(0.21, footing.depth);
   let steep = slope(x, z);
   slowGround = rough < 0.8;
   let injury = p.injury === "Ушиб" ? 0.9 : p.injury === "Растяжение" ? 0.77 : p.injury ? 0.58 : 1;
@@ -317,6 +319,7 @@ function movement(dt) {
   let nx = x + velocity.x * dt,
     nz = z + velocity.z * dt;
   const freeStep = (x, z) =>
+    !inNiva(x, z, p.y, 0.2) &&
     !world.folk.some((n) => hypot(x - n.x, z - n.z) < 0.49 && abs(floorAt(n.x, n.z, 99) - p.y) < 2);
   if (inside(nx / S, z / S) && freeStep(nx, z) && !blocked(nx, z, p.y)) p.x = nx;
   if (inside(p.x / S, nz / S) && freeStep(p.x, nz) && !blocked(p.x, nz, p.y)) p.z = nz;
@@ -342,18 +345,25 @@ function movement(dt) {
     } else landed = false;
   }
   if (stride > stepAt && (landed || swim)) {
+    let foot = contact(p.x, p.z, p.y, true);
     let material =
-      swim || depth > 0.045
+      swim || depth > 0.045 || foot.depth > 0.02 || foot.type === 4
         ? "water"
         : p.y - elevation(p.x, p.z) > 0.105
           ? "wood"
-          : k === 1
-            ? "hard"
-            : world.wet > 0.45
-              ? "gravel"
-              : d < 2
-                ? "dirt"
-                : "grass";
+          : foot.type === 3
+            ? "gravel"
+            : foot.type === 1
+              ? "dirt"
+              : foot.type === 2
+                ? "grass"
+                : k === 1 || foot.type === 0
+                  ? "hard"
+                  : world.wet > 0.45
+                    ? "gravel"
+                    : d < 2
+                      ? "dirt"
+                      : "grass";
     if (world.ride) {
       sound(d < 2 ? "gravel" : "grass", 0.24);
       if (Math.random() < 0.15) sound("dug_metal", 0.09);
@@ -392,6 +402,7 @@ function viewpoint(dt) {
   underwater = !!pool && camera.position.y < pool.y;
   hands(dt, bob);
   if (photoMode || world.ride) hand.visible = false;
+  if (playing && world.niva.inside) nivaView(world.niva);
 }
 function simulate(dt) {
   world.elapsed += dt;
@@ -403,6 +414,7 @@ function simulate(dt) {
   }
   if (sleeping) {
     let delta = min(sleeping, dt * 72);
+    serviceTick(world.niva, delta * 0.24);
     passTime(dt, delta, false);
     sleeping -= delta;
     if (frame % 10 === 0) animals(1, true);
@@ -413,7 +425,8 @@ function simulate(dt) {
     }
     return;
   }
-  let active = movement(dt);
+  driveTick(dt);
+  let active = world.niva.inside ? false : movement(dt);
   if (dead) return;
   passTime(dt, (dt * 24) / world.day, active);
   animals(dt);

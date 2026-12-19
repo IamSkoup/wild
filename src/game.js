@@ -33,6 +33,7 @@ function resetScene() {
   lastHeld = "-";
   stride = stepAt = reach = 0;
   hiddenHUD = false;
+  resetNiva();
   protection();
   viewpoint(0.01);
 }
@@ -118,6 +119,8 @@ function occluded(x, y, z) {
 }
 function interactTarget() {
   if (photoMode || world.ride || player.perch || player.flying || trial?.tree) return null;
+  let autoTarget = nivaTarget();
+  if (world.niva.inside || autoTarget) return autoTarget;
   if (fishing || dist(pier, player) < 3.6)
     return { text: fishing ? "Подсечь" : "Рыбачить с причала", act: castLine };
   if (["map", "paper", "binocular"].includes(activeItem) && !player.load) return null;
@@ -323,6 +326,7 @@ function escapeKey() {
     pause();
   } else if (
     [
+      "carHelp",
       "journal",
       "dialog",
       "map",
@@ -349,10 +353,11 @@ function codeOf(e) {
 }
 document.addEventListener("keydown", (e) => {
   if (e.repeat) {
+    if (screenMode === "game" && world.niva.inside) e.preventDefault();
     if (screenMode === "game" && e.code === "Tab") e.preventDefault();
     return;
   }
-  if (e.metaKey || e.altKey) return;
+  if (e.metaKey || e.altKey || (e.ctrlKey && world.niva?.inside)) return;
   if (e.code === "Escape") {
     e.preventDefault();
     escapeKey();
@@ -370,6 +375,11 @@ document.addEventListener("keydown", (e) => {
     options(1);
     $(".scroll").scrollTop = s;
     return;
+  }
+  if (screenMode === "game" && world.niva.inside) return driveKey(e);
+  if (screenMode === "game" && codeOf(e) === "F1" && !trial && !task && !sleeping && !ghost && !photoMode) {
+    e.preventDefault();
+    return nivaHelp();
   }
   let a = Object.keys(settings.keys).find((k) => settings.keys[k] === codeOf(e));
   if (screenMode === "dialog" && /^Digit[1-9]/.test(e.code))
@@ -399,21 +409,32 @@ document.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("keyup", (e) => {
+  releaseDrive(codeOf(e));
   for (let [k, c] of Object.entries(settings.keys)) if (c === codeOf(e)) keys[k] = false;
 });
 document.addEventListener("pointerdown", unlock, { capture: true });
 document.addEventListener("keydown", unlock, { capture: true });
 canvas.onmousedown = (e) => {
   if (screenMode === "game") {
+    if (focusObj?.car && !ghost && !task && !trial && !sleeping && (world.story !== 1 || world.arrival >= 18))
+      carAction(focusObj.car, e.button === 2 ? -1 : 1);
+    if (screenMode !== "game") return;
     dragging = true;
     lock();
   }
 };
-document.onmouseup = () => (dragging = false);
+document.onmouseup = () => {
+  dragging = false;
+  releaseDrive("Mouse");
+};
 document.onmousemove = (e) => {
   if (trial?.tree && trial.type !== "balance") return;
   if (screenMode !== "game" || (!dragging && !document.pointerLockElement) || sleeping) return;
   let f = 0.0021 * settings.mouse * (activeItem === "binocular" ? 0.32 : 1);
+  if (keys.dragSteer != null) {
+    keys.dragSteer = clamp(keys.dragSteer + e.movementX * 0.01, -1, 1);
+    return;
+  }
   player.yaw += clamp(e.movementX, -380, 380) * f;
   player.pitch = clamp(player.pitch - clamp(e.movementY, -380, 380) * f, -1.49, 1.47);
 };
@@ -465,10 +486,12 @@ function loop(timestamp) {
   }
   if (screenMode === "game" || !playing || frame % 3 === 0) {
     siteTick();
+    niva.update(world.niva, screenMode === "game" ? dt : 0);
     viewpoint(dt);
     lighting(dt);
     particles(dt);
     lampUpdate();
+    nivaMirrors(world.niva);
     reflections();
     draw();
   }
@@ -476,6 +499,7 @@ function loop(timestamp) {
     ambience();
     scoreTick();
   }
+  engineAudio(world.niva);
   diagnostics(timestamp);
 }
 async function init() {

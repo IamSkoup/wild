@@ -257,7 +257,7 @@ function fillWater(t) {
   toast("Сырая вода · Качество 30%");
 }
 function spoil(dt) {
-  for (let array of [player.inv, world.drops, ...[...world.builds, ...world.furniture].map((b) => b.store)])
+  for (let array of [player.inv, world.drops, world.niva.trunk.store, world.niva.box.store, ...[...world.builds, ...world.furniture].map((b) => b.store)])
     for (let o of array) if (o && perish[o.t]) o.q = max(0, o.q - (100 * dt) / perish[o.t]);
 }
 function craft(i) {

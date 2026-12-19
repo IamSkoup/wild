@@ -235,7 +235,7 @@ function journey(dt) {
       w.lineTo = w.elapsed + 7;
     }
   }
-  if (w.story === 3 && roofed && dist(p, house) < 7) {
+  if (w.story === 3 && !w.niva.inside && roofed && dist(p, house) < 7) {
     w.story = 4;
     if (f.photoWalk) hangPhoto();
     w.minutes = max(w.minutes, floor(w.minutes / 1440) * 1440 + 1190);

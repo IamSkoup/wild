@@ -219,6 +219,7 @@ function lighting(dt) {
   animTime.value = now;
   strength.value = 0.36 + world.wind * 2.6;
   moisture.value = world.wet;
+  mat.pale.roughness=mat.bark.roughness=.86-.57*world.wet;
   skyU.sunlight.value = day;
   skyU.cloud.value = cloud;
   let shade = region(player.x, player.z),

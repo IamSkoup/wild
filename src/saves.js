@@ -165,6 +165,7 @@ function validSave(w) {
   let p = w.player;
   return (
     w.version === 2 &&
+    (w.niva ? validNiva(w,item) : !w.ruts && !w.rutQueue) &&
     [0, 1, 2, 3].includes(w.level) &&
     [0, 1, 2, 3].includes(w.season) &&
     Number.isInteger(w.story) &&

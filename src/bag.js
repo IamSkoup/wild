@@ -140,7 +140,13 @@ function inventory() {
       "</div><br>";
   if (storage)
     bag +=
-      tag(plans[storage.t][0] + " · Нажмите, чтобы забрать") +
+      tag(
+        (storage === world.niva.trunk
+          ? "Багажник Нивы"
+          : storage === world.niva.box
+            ? "Бардачок"
+            : plans[storage.t][0]) + " · Нажмите, чтобы забрать",
+      ) +
       '<div class="grid">' +
       Array.from({ length: capacity(storage) }, (_, i) => slot(storage.store[i], i, "storage")).join("") +
       "</div>";
@@ -363,4 +369,5 @@ function hud() {
   if (world.ride || (world.story === 1 && world.arrival < 18)) msg = "";
   if ($("#prompt").innerHTML !== msg) $("#prompt").innerHTML = msg;
   expeditionHUD();
+  driveHud(world.niva);
 }

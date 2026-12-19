@@ -214,9 +214,9 @@ function animals(dt, skip = false) {
       o.flight = max(0, o.flight - dt * 2);
       m.rotation.x = 0;
     }
-    let panic = d < (bird ? 5 : t === "boar" ? 4 : 10) * (running ? 1.65 : crouch ? 0.63 : 1);
+    let panic = d < (world.niva?.inside && world.niva.run ? 17 : bird ? 5 : t === "boar" ? 4 : 10) * (running ? 1.65 : crouch ? 0.63 : 1);
     let danger =
-      !creative() &&
+      !world.niva?.inside && !creative() &&
       !p.perch &&
       !trial?.tree &&
       (t === "boar" || t === "wolf") &&

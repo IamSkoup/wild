@@ -40,6 +40,7 @@ const presets = [
 let settings = {
   ...presets[3],
   preset: 3,
+  physics: 2,
   music: 0.32,
   sprintZoom: 1,
   debug: 0,

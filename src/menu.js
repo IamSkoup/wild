@@ -27,7 +27,7 @@ function mainTitle() {
     "home",
     '<div class="front"><div class="eyebrow">' +
       badge +
-      ' КАПАНИ　 /　 РОССИЯ</div><h1>WILD KAPANI<br>FOREST <em>2</em></h1><nav class="nav">' +
+      ' КАПАНИ　 /　 БЕЗДОРОЖЬЕ</div><h1>WILD KAPANI<br>FOREST <em>2</em></h1><nav class="nav">' +
       buttons +
       '</nav></div><div class="vista">01　 /　 ОЗЕРО<br><span>Раннее утро</span></div><div class="foot"><button onclick="historyPanel()">Статистика</button><i></i><button id="mute" title="Звук" onclick="toggleMute()">' +
       svg(settings.volume ? "sound" : "mute") +
