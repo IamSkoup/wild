@@ -135,8 +135,10 @@ function patch(cx, cz, far = false) {
     if (
       r() > rate ||
       clearSite(x, z) ||
+      seamSites.some(([a, b]) => abs(a - x) < 1.6 && abs(b - z) < 1.6) ||
+      roadObjects.some((o) => abs(o.x - x) < o.r + 1 && abs(o.z - z) < o.r + 1) ||
       ditch(x, z) < 1.9 ||
-      road(x, z) < 2.65 ||
+      roadMargin(x, z) < 0.86 ||
       waterAt(x, z) ||
       dist({ x, z }, bench) < 3 ||
       dist({ x, z }, house) < 14 ||
@@ -153,8 +155,20 @@ function patch(cx, cz, far = false) {
     else if (world.season === 0) color.set(i % 5 || !garden ? 0xb6d483 : 0xffdddd);
     if (world.season === 3) color.set(0xdfeaf1);
     let height = s * (0.85 + r() * 0.28);
-    trunks.push({ x, y, z, r: (garden ? 0.2 : 0.31) * s, type, a, s, height, idx: i });
-    trees[type].push([x, y, z, a, s, color, height]);
+    trunks.push({
+      key: "tree:" + cx + "_" + cz + ":" + i,
+      chunk: cx + "_" + cz,
+      x,
+      y,
+      z,
+      r: (garden ? 0.2 : 0.31) * s,
+      type,
+      a,
+      s,
+      height,
+      idx: i,
+    });
+    if (!world.gone["tree:" + cx + "_" + cz + ":" + i]) trees[type].push([x, y, z, a, s, color, height]);
   }
   const elevs = [],
     uvs = [],
@@ -172,6 +186,7 @@ function patch(cx, cz, far = false) {
         d = road(x, z),
         ao = 1;
       for (let t of trunks) {
+        if (world.gone[t.key]) continue;
         let a = (t.x - x) ** 2 + (t.z - z) ** 2;
         if (a < 19) ao *= 0.45 + 0.55 * smooth(0.04, 19, a);
       }
@@ -277,7 +292,11 @@ function detail(o) {
       if (w.y - y > 1.4 || r() > (w === ponds[1] ? 0.89 : 0.36)) continue;
       idx = 5;
       s = 1.16 + r() * 1.12;
-    } else if (i < 150 && d > 2.45 && r() < (k === 3 || k === 9 ? 0.5 : k === 4 ? 0.32 : 0.062)) {
+    } else if (
+      i < 150 &&
+      roadMargin(x, z) > 1.95 &&
+      r() < (k === 3 || k === 9 ? 0.5 : k === 4 ? 0.32 : 0.062)
+    ) {
       idx = floor(r() * 3);
       s = (0.34 + r() * 1.21) * (k === 9 ? 1.4 : 1);
       o.brush.push({ x, z, r: s * 0.83 });
@@ -303,6 +322,16 @@ function detail(o) {
   instances(g, fernGeo, grassMat, ferns);
   instances(g, fallenGeo, grassMat, litter);
   populate(o, g);
+  depositPlan(o, g);
+  for (let t of o.trunks) {
+    if (world.gone[t.key]) {
+      tube(g, "bark", t.x, t.y + 0.115, t.z, t.r, 0.27);
+      tube(g, tan, t.x, t.y + 0.252, t.z, t.r * 0.92, 0.016);
+    } else if (world.damageMap[t.key]) {
+      t.cut = null;
+      scar(t, world.damageMap[t.key]);
+    }
+  }
 }
 function removeGroup(g) {
   if (!g) return;
@@ -315,7 +344,15 @@ function changeLOD(o, level) {
   if (level === o.lod) return;
   if (level === 3) {
     let arr = o.trees.flatMap((list, i) =>
-      list.map(([x, y, z, a, s, c, h]) => [x, y, z, a, s * (i >= 5 ? 0.56 : 1), c, h * (i >= 5 ? 0.36 : 1)]),
+      list.map(([x, y, z, a, s, c, h]) => [
+        x,
+        y,
+        z,
+        a,
+        s * (i >= 5 ? 0.56 : 1),
+        c,
+        h * (i >= 5 ? 0.36 : 1),
+      ]),
     );
     if (arr.length) instances(o.g, ...distantTree(), arr);
     o.lod = level;
@@ -389,12 +426,14 @@ function stream(force = false) {
       chunks.delete(key);
     }
   lastStream = force || changed < 4 ? { x, z } : null;
+  nodes.length = excavations.length = 0;
   harvest.length = bushes.length = colliders.length = 0;
   for (let o of chunks.values())
     if (o.lod === 0) {
       harvest.push(...o.items);
       bushes.push(...o.brush);
-      colliders.push(...o.trunks);
+      nodes.push(...o.nodes);
+      for (let t of o.trunks) (world.gone[t.key] ? excavations : colliders).push(t);
     }
 }
 function clearChunks() {

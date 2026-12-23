@@ -22,13 +22,22 @@ const svg = (k) =>
 const badge =
   '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="24" cy="24" r="20"/><path d="M24 0v8m0 32v8M0 24h8m32 0h8M24 9l-6 12 4-1-7 8 5-1-7 7h22l-7-7 5 1-7-8 4 1ZM24 19v20M8 35l3-3m26-16 4-4M8 12l4 4m26 16 3 3"/></svg>';
 const btn = (label, fn, hot = false, attr = "") =>
-  "<button " + attr + ' class="' + (hot ? "action" : "btn") + '" onclick="' + fn + '">' + label + "</button>";
+  "<button " +
+  attr +
+  ' class="' +
+  (hot ? "action" : "btn") +
+  '" onclick="' +
+  fn +
+  '">' +
+  label +
+  "</button>";
 const metric = (s, v) => '<div class="metric"><span>' + s + "</span><b>" + v + "</b></div>";
 const tag = (t) => '<div class="mono">' + t + "</div>";
 const imageTag = (t) => '<img draggable="false" src="' + icons[t] + '" alt="">';
 function screenSet(mode, html, cls = "modal") {
   if (screenMode === "options" && mode !== "options") applyGraphics();
   screenMode = mode;
+  screenEl.dataset.mode = mode;
   keys = {};
   bindKey = "";
   if (mode !== "game") {
@@ -64,9 +73,10 @@ function home() {
     }
     playing = false;
     activate(makeWorld(1, true));
+    prepareVista();
     resetScene();
   }
-  world.minutes = 466;
+  world.minutes = 525;
   world.mist = 0;
   dead = false;
   previous = "home";
@@ -103,7 +113,7 @@ function pause() {
       btn("Карта и маршрут", "mapPanel()") +
       btn("Полевой дневник", "journal()") +
       btn("Нива · Управление", "nivaHelp()") +
-      (!world.niva.inside && !world.ride && !ghost && !task && !trial
+      (!world.niva.inside && !ghost && !task && !trial
         ? btn("Свободная камера", "resume();toggleCamera(true)")
         : "") +
       (creative() ? btn("Время и погода", "tuneWorld()") : "") +
@@ -120,7 +130,9 @@ function about() {
   panel(
     "about",
     "Wild Kapani Forest 2",
-    '<div class="scroll"><p>Капани. Последний автобус отходит от остановки, а впереди целые выходные. У развилки вас ждёт лесник Виктор.</p><p>Изучайте карту (M), заглядывайте в дневник (J), фотографируйте (P и Enter). Для прогулки без сюжета отключите пролог при создании мира.</p><p>Игровая интерпретация местности. Для реальной навигации не подходит. Сохранения относятся к этому профилю браузера.</p><p>Модели Quaternius и Animundo (CC BY 4.0). Эрик Сати, «Гимнопедия № 1». Полный перечень авторов в ASSET_CREDITS.md.</p></div>' +
+    '<div class="scroll"><p>Капани. Последний автобус отходит от остановки, а впереди целые выходные. У развилки вас ждёт лесник Виктор.</p><p>Изучайте карту (M), заглядывайте в дневник (J), фотографируйте (P и Enter). Для прогулки без сюжета отключите пролог при создании мира.</p><p>Выберите кирку в мастерской (C), возьмите её в руки в рюкзаке (Tab) и нажмите E у валуна. Первые камни ищите к западу от лавки.</p><p>ЛКМ или ' +
+      keyLabel("strike") +
+      " — удар кулаком. Удерживайте для серии. Рядом с Нивой используйте клавишу. Волки держатся подальше от сильного огня.</p><p>Игровая интерпретация местности. Для реальной навигации не подходит. Сохранения относятся к этому профилю браузера.</p><p>Модели Quaternius и Animundo (CC BY 4.0). Эрик Сати, «Гимнопедия № 1». Полный перечень авторов в ASSET_CREDITS.md.</p></div>" +
       btn("Управление", "options(1)"),
     true,
   );
@@ -205,6 +217,7 @@ function options(tab = 0) {
       ["water", "Отражения", "Выкл.|Средние|Высокие"],
       ["rays", "Солнечные лучи", 0, 1.5, 0.01],
       ["aa", "Сглаживание", "Выкл.|MSAA 4×"],
+      ["liveForest", "Живой фон меню", "Нет|Да"],
       ["autoRange", "Адаптивная дальность", "Нет|Да"],
       ["debug", "FPS и диагностика", "Нет|Да"],
       ["fps", "Предел кадров в секунду", 30, 144, 6],
@@ -215,7 +228,6 @@ function options(tab = 0) {
       ["fov", "Угол обзора", 55, 108, 1],
       ["sprintZoom", "Поле зрения при беге", "Постоянное|Динамическое"],
       ["bob", "Покачивание", 0, 1, 0.01],
-      ["fx", "Интенсивность эффектов", 0, 1, 0.01],
     ],
     [
       ["volume", "Общая громкость", 0, 1, 0.01],
@@ -225,6 +237,16 @@ function options(tab = 0) {
       ["fauna", "Животные", 0, 1, 0.01],
     ],
     [["day", "Длительность суток, минут", 15, 180, 5]],
+    [
+      ["hudScale", "Размер индикаторов", 0.7, 1.5, 0.05],
+      ["hints", "Подсказки", "Нет|Да"],
+    ],
+    [
+      ["fx", "Интенсивность эффектов", 0, 1, 0.01],
+      ["shake", "Дрожь камеры и рук", "Нет|Да"],
+      ["blurFX", "Размытие", "Нет|Да"],
+      ["pulse", "Пульсация", "Нет|Да"],
+    ],
   ][tab];
   let html = fields
     .map(([k, label, a, b, step]) => {
@@ -275,10 +297,16 @@ function options(tab = 0) {
     "options",
     "Настройки",
     '<div class="tabs">' +
-      ["Графика", "Управление", "Звук", "Время и мир"]
+      ["Графика", "Управление", "Звук", "Время и мир", "Интерфейс", "Доступность"]
         .map(
           (s, i) =>
-            '<button class="' + (tab === i ? "on" : "") + '" onclick="options(' + i + ')">' + s + "</button>",
+            '<button class="' +
+            (tab === i ? "on" : "") +
+            '" onclick="options(' +
+            i +
+            ')">' +
+            s +
+            "</button>",
         )
         .join("") +
       '</div><div class="scroll">' +

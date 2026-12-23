@@ -145,7 +145,7 @@ function openSlot(i) {
   if (playing && (task || trial)) return toast("Завершите текущее действие");
   if (playing) save();
   saved = savePanel.list[i];
-  continueGame();
+  loadingView(continueGame);
 }
 function exportSlot(i) {
   let w = savePanel.list[i];
@@ -161,11 +161,12 @@ function copySave() {
 }
 function validSave(w) {
   const jpeg = (s) => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s);
-  const item = (a) => !a || (Object.hasOwn(items, a.t) && Number.isFinite(a.n) && Number.isFinite(a.q));
+  const item = (a) =>
+    !a || (Object.hasOwn(items, a.t) && Number.isSafeInteger(a.n) && a.n > 0 && Number.isFinite(a.q));
   let p = w.player;
   return (
     w.version === 2 &&
-    (w.niva ? validNiva(w,item) : !w.ruts && !w.rutQueue) &&
+    (w.niva ? validNiva(w, item) : !w.ruts && !w.rutQueue) &&
     [0, 1, 2, 3].includes(w.level) &&
     [0, 1, 2, 3].includes(w.season) &&
     Number.isInteger(w.story) &&
@@ -197,7 +198,7 @@ function validSave(w) {
     w.route.every((a) => Number.isFinite(a.x) && Number.isFinite(a.z)) &&
     [...p.inv, p.load, ...w.drops].every(item) &&
     [...w.furniture, ...w.builds].every((b) => Object.hasOwn(plans, b.t) && b.store.every(item)) &&
-    w.bike &&
+    validField(w) &&
     w.flags &&
     w.book &&
     w.quests &&
@@ -213,7 +214,7 @@ function validSave(w) {
     Object.keys(w.book.animals).every((k) => Object.hasOwn(species, k)) &&
     Object.keys(w.book.places).every((k) => Object.hasOwn(places, k)) &&
     Object.keys(w.book.secrets).every((k) => Object.hasOwn(secrets, k)) &&
-    [p.hp, p.food, p.water, p.st, p.tired, p.temp, p.wet, w.bike.x, w.bike.z, w.bike.a].every(Number.isFinite)
+    [p.hp, p.food, p.water, p.st, p.tired, p.temp, p.wet].every(Number.isFinite)
   );
 }
 async function importSave(file) {

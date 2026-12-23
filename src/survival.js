@@ -92,7 +92,8 @@ function climate(dt) {
             : w.weather;
   if (w.autoSeason && w.minutes >= w.nextSeason) setSeason((w.season + 1) % 4);
   let a = weatherList[w.weather];
-  for (let [i, k] of ["cloud", "rain", "wind", "mist"].entries()) w[k] = mix(w[k], a[i], 1 - exp(-dt / 7.6));
+  for (let [i, k] of ["cloud", "rain", "wind", "mist"].entries())
+    w[k] = mix(w[k], a[i], 1 - exp(-dt / 7.6));
   w.wet = clamp(w.wet + dt * ((w.season === 3 ? 0 : w.rain * 0.025) - 0.0008 - 0.0027 * daylight()));
   if (w.weather === 6 && Math.random() < 0.046 * dt && !sleeping) {
     flash = 3;
@@ -110,32 +111,12 @@ function organism(dt, minutes, active) {
     : sleeping
       ? 0.53
       : 0.94;
-  let air = [6, 11, 4, -5][w.season] + day * (w.season === 3 ? 6 : 14) - w.rain * 7 - w.wind * 4;
-  p.wet = clamp(
-    p.wet +
-      minutes *
-        (swim
-          ? 22
-          : w.rain && !roofed
-            ? w.rain * (p.gear.coat ? 0.39 : 1.2)
-            : heated
-              ? -2.3
-              : -0.23 - day * 0.28),
-    0,
-    100,
-  );
-  let comfort =
-    36.64 +
-    min(0, air - (roofed ? 4 : 14)) * 0.089 -
-    (p.wet / 100) * 1.96 -
-    w.wind * (1 - shelter) * 0.46 +
-    (heated ? 1 : 0) +
-    (p.gear.coat ? 1.16 : 0) +
-    (running ? 0.53 : 0) +
-    (day > 0.96 && p.gear.coat ? 0.9 : 0);
-  p.temp = mix(p.temp, clamp(comfort, 32, 39.8), 1 - exp(-minutes / 57));
+  let air = p.air;
   p.food = max(0, p.food - minutes * 0.054 * strain * coef);
-  p.water = max(0, p.water - minutes * (0.066 + max(0, air - 19) * 0.0027) * strain * coef);
+  p.water = max(
+    0,
+    p.water - minutes * (0.066 + heatFactor() * 0.1 + max(0, air - 19) * 0.0027) * strain * coef,
+  );
   let rest =
     (onBed ? 1.24 : count("mat") ? 0.94 : 0.67) *
     (roofed ? 1 : 0.77) *
@@ -171,6 +152,8 @@ function passTime(dt, mins, active) {
   w.minutes += mins;
   if (floor(old / 1440) < floor(w.minutes / 1440)) stats.nights++;
   climate(sleeping ? mins * 0.24 : dt);
+  homestead(mins);
+  temperature(mins, active);
   if (creative()) {
     Object.assign(player, {
       hp: 100,
@@ -180,6 +163,8 @@ function passTime(dt, mins, active) {
       temp: 36.6,
       tired: 0,
       wet: 0,
+      injury: "",
+      injuryTime: 0,
       charge: 720,
     });
     return;
@@ -250,6 +235,7 @@ function resolveTrial(ok) {
 let slowGround = false,
   exhausted = false;
 function movement(dt) {
+  if (seatMotion) return seatTick(dt);
   if (trial?.tree || player.perch) return tickTree(dt);
   if (creative() && player.flying) return flyMove(dt);
   let p = player,
@@ -288,6 +274,7 @@ function movement(dt) {
     (1 - (0.22 * weight()) / limit()) *
     (1 - (0.26 * p.tired) / 100) *
     injury *
+    (1 - coldFactor() * 0.32) *
     (0.46 + 0.54 * clamp(p.hp / 49));
   let wish = V(
     sin(p.yaw) * forward + cos(p.yaw) * side,
@@ -295,21 +282,18 @@ function movement(dt) {
     -cos(p.yaw) * forward + sin(p.yaw) * side,
   ).normalize();
   let climb = max(0, elevation(x + wish.x, z + wish.z) - elevation(x, z));
-  if (world.ride) {
-    speed = ridingSpeed(speed, dt, climb);
-    wish.set(sin(p.yaw), 0, -cos(p.yaw));
-    running = false;
-  }
+
   if (!swim) speed /= 1 + climb * 1.6;
   let expense =
-    (world.ride ? climb * 4 : 0) +
     (running ? 7.46 : 0) +
     (swim ? 5.4 : 0) +
-    (move ? (slowGround ? 1.36 : 0) + min(4, climb * 4.6) + (p.load ? 1.4 : 0) : 0);
+    (move ? (slowGround ? (p.gear.boots ? 0.55 : 1.36) : 0) + min(4, climb * 4.6) + (p.load ? 1.4 : 0) : 0);
   let regen =
-    (running || swim ? 0 : move ? 3.1 : 9) *
+    (running || swim || swing ? 0 : move ? 3.1 : 9) *
     (p.food < 20 || p.water < 20 ? 0.34 : 1) *
-    (1 - p.tired * 0.0069);
+    (1 - p.tired * 0.0069) *
+    thermalRegen() *
+    (1 + shelter * 0.2);
   p.st = creative()
     ? STAMINA
     : clamp(p.st + dt * (regen - expense * [0.7, 1, 1.25][world.level]), 0, STAMINA);
@@ -328,7 +312,8 @@ function movement(dt) {
   stats.distance += travelled;
   stats.max = max(stats.max, dist(p, start));
   world.visited[floor(p.x / 20) + "_" + floor(p.z / 20)] = 1;
-  if (steep > 1.03 && k === 1 && travelled > 0 && now > trialDelay && !crouch && !trial) danger("cliff");
+  if (!inMine(p) && steep > 1.03 && k === 1 && travelled > 0 && now > trialDelay && !crouch && !trial)
+    danger("cliff");
   h = floorAt(p.x, p.z);
   if (swim) {
     p.y = max(h - 0.26, pool.y - (crouch ? 2.21 : 1.32));
@@ -364,11 +349,8 @@ function movement(dt) {
                     : d < 2
                       ? "dirt"
                       : "grass";
-    if (world.ride) {
-      sound(d < 2 ? "gravel" : "grass", 0.24);
-      if (Math.random() < 0.15) sound("dug_metal", 0.09);
-    } else sound(material, crouch ? 0.19 : running ? 0.74 : 0.48);
-    stepAt = stride + (world.ride ? 1.6 : 0) + (swim ? 1.44 : running ? 1.86 : crouch ? 0.83 : 1.43);
+    sound(material, crouch ? 0.19 : running ? 0.74 : 0.48);
+    stepAt = stride + (swim ? 1.44 : running ? 1.86 : crouch ? 0.83 : 1.43);
     if ((world.season === 3 || world.wet > 0.33) && landed) track(p.x, p.z, -p.yaw);
   }
   if (trial) {
@@ -380,28 +362,32 @@ function movement(dt) {
 function viewpoint(dt) {
   let p = player,
     home = !playing;
-  eye = mix(eye, sitting || player.perch ? 1.12 : crouch ? 1.02 : 1.63, 1 - exp(-dt * 15));
+  if (!seatMotion) eye = mix(eye, sitting || player.perch ? 1.12 : crouch ? 1.02 : 1.63, 1 - exp(-dt * 15));
   let bob = home || !landed ? 0 : settings.bob * sin(stride * 4.25) * min(0.079, velocity.length() * 0.017);
   let shake = trial ? settings.fx * (trial.tree ? 0.008 : 0.032) : 0;
+  shake = settings.shake ? shake + settings.fx * coldFactor() * 0.007 : 0;
+  let sway = settings.shake ? heatFactor() * settings.fx * 0.013 * sin(now * 2.6) : 0;
   camera.position.set(p.x, p.y + (home ? 1.59 : eye) + bob + shake * sin(now * 47), p.z);
   camera.rotation.set(
-    home ? -0.115 : p.pitch + shake * sin(now * 41),
+    home ? -0.115 : p.pitch + shake * sin(now * 41) + sway,
     home ? 0.06 + 0.13 * sin(now * 0.092) : -p.yaw,
-    bob * 0.18 + shake * cos(now * 38),
+    sway + bob * 0.18 + shake * cos(now * 38),
     "YXZ",
   );
   let f = home
     ? 61
-    : activeItem === "binocular" && !p.load
+    : activeItem === "binocular" && !p.load && !swing
       ? settings.fov / 4
       : settings.fov + (running && settings.sprintZoom ? 4 : 0);
   camera.fov = mix(camera.fov, f, home ? 1 : 1 - exp(-dt * 12));
   extraView(dt);
+  if (home) vistaView();
   camera.updateProjectionMatrix();
   let pool = waterAt(p.x, p.z);
   underwater = !!pool && camera.position.y < pool.y;
   hands(dt, bob);
-  if (photoMode || world.ride) hand.visible = false;
+  fistPose();
+  if (photoMode || fishing) hand.visible = false;
   if (playing && world.niva.inside) nivaView(world.niva);
 }
 function simulate(dt) {
@@ -426,14 +412,16 @@ function simulate(dt) {
     return;
   }
   driveTick(dt);
+  punchTick(dt);
   let active = world.niva.inside ? false : movement(dt);
   if (dead) return;
   passTime(dt, (dt * 24) / world.day, active);
   animals(dt);
+  impactTick(dt);
   if (task) {
     let prev = task.left;
     task.left -= dt;
-    if (floor(prev) !== floor(task.left)) sound("dig_choppy", 0.41);
+    if (!task.node && floor(prev) !== floor(task.left)) sound("dig_choppy", 0.41);
     if (task.left <= 0) {
       let done = task.done;
       task = null;

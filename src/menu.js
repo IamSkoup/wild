@@ -2,10 +2,11 @@ let chosenMode = 1;
 function mainTitle() {
   pathsSvg.folder = "M2 6h8l2 2h10v12H2zM3 6V4h7l2 2h8v2";
   let entries = [
-    ["play", "Продолжить", "continueGame()"],
+    ["play", "Продолжить", "loadingView(continueGame)"],
     ["new", "Новая игра", "newGame()"],
     ["folder", "Загрузить игру", "savePanel()"],
     ["settings", "Настройки", "options()"],
+    ["stats", "Статистика", "historyPanel()"],
     ["info", "Об игре", "about()"],
   ];
   let buttons = entries
@@ -27,9 +28,9 @@ function mainTitle() {
     "home",
     '<div class="front"><div class="eyebrow">' +
       badge +
-      ' КАПАНИ　 /　 БЕЗДОРОЖЬЕ</div><h1>WILD KAPANI<br>FOREST <em>2</em></h1><nav class="nav">' +
+      ' КАПАНИ　 /　 ЛЕСНИЧЕСТВО № 5</div><h1>WILD KAPANI<br><span>FOREST <em>2</em></span></h1><nav class="nav">' +
       buttons +
-      '</nav></div><div class="vista">01　 /　 ОЗЕРО<br><span>Раннее утро</span></div><div class="foot"><button onclick="historyPanel()">Статистика</button><i></i><button id="mute" title="Звук" onclick="toggleMute()">' +
+      '</nav></div><div class="vista">КВАРТАЛ　18　 /　 08<br><span>Дорога к озеру</span></div><div class="foot"><span>ВЕРСИЯ　2.4　 /　 ПРОМЫСЕЛ</span><i></i><button id="mute" title="Звук" onclick="toggleMute()">' +
       svg(settings.volume ? "sound" : "mute") +
       '</button><button title="На весь экран" onclick="full()">' +
       svg("full") +
@@ -135,7 +136,7 @@ function depart() {
   let opts = {};
   for (let s of document.querySelectorAll(".setup select")) opts[s.id.slice(4)] = +s.value;
   opts.title = $("#worldTitle").value.trim() || "Поход " + (saves.size + 1) + " · " + seasons[opts.season];
-  startGame(chosenMode, opts);
+  loadingView(() => startGame(chosenMode, opts));
 }
 let fpsStamp = 0,
   fpsFrames = 0,
@@ -152,7 +153,8 @@ function diagnostics(timestamp) {
   if (screenMode === "game" && settings.autoRange && document.visibilityState === "visible") {
     let before = rangeFactor;
     rangeFactor = clamp(
-      before + (fps < min(37, settings.fps * 0.77) ? -0.06 : fps > min(52, settings.fps * 0.94) ? 0.025 : 0),
+      before +
+        (fps < min(37, settings.fps * 0.77) ? -0.06 : fps > min(52, settings.fps * 0.94) ? 0.025 : 0),
       0.63,
       1,
     );

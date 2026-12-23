@@ -26,7 +26,8 @@ function platform(x, z, w, d, y, handles = false) {
   let g = groupAt(x, z, y);
   walkways.push({ x, z, w, d, y });
   const n = Math.ceil(d / 0.37);
-  for (let i = 0; i < n; i++) box(g, "plank", 0, -0.087, ((i + 0.5) * d) / n - d / 2, w, 0.17, d / n - 0.008);
+  for (let i = 0; i < n; i++)
+    box(g, "plank", 0, -0.087, ((i + 0.5) * d) / n - d / 2, w, 0.17, d / n - 0.008);
   for (let s of [-1, 1]) {
     let X = (w / 2 - 0.12) * s;
     box(g, "darkwood", X, -0.27, 0, 0.21, 0.24, d);
@@ -49,10 +50,32 @@ function locationFloor(x, z, h, y) {
   return h;
 }
 function hut(x, z, broken = false) {
+  let q = verge(x, z, 3.8, 3.14, 0, false);
+  x = q.x;
+  z = q.z;
+  abandoned.push({ x: x - 2, z: z - 1 });
+  if (abs(x - 580) < 18) Object.assign(depots[2], { x, z });
+  if (abs(x - 1174) < 6 && abs(z - 564) < 8) Object.assign(depots[1], { x, z });
   let g = groupAt(x, z);
   solid(g, 0, 1.32, -2.7, 7.4, 2.87, 0.2);
   solid(g, -3.6, 1.32, 0, 0.2, 2.87, 5.5);
   solid(g, 3.6, 1.32, 0, 0.2, 2.87, 5.5);
+  if (abs(x - depots[1].x) < 1 && abs(z - depots[1].z) < 1) {
+    // Former maintenance bay. The centre lane remains wide enough for the Niva.
+    for (let s of [-1, 1]) {
+      solid(g, 2.88 * s, 1.3, 2.69, 1.45, 2.8, 0.15, "steel");
+      for (let h of [0.5, 1.6, 2.35]) box(g, "darkwood", 2.87 * s, h, 2.79, 1.4, 0.067, 0.067);
+    }
+    box(g, "steel", 0, 2.87, 0, 7.62, 0.2, 5.91);
+    box(g, labelMaterial("МАШИННЫЙ ДВОР    № 2", "#6f4027", "#ede5ce"), 0, 2.67, 2.86, 4.4, 0.46, 0.09);
+    solid(g, -2, 0.43, -1, 1.32, 0.97, 0.87, "darkwood");
+    for (let j = 0; j < 3; j++) {
+      let tire = models.tire.clone();
+      tire.position.set(2 + j * 0.45, 0.03, -1.63);
+      g.add(tire);
+    }
+    return;
+  }
   for (let s of [-1, 1]) {
     solid(g, s * 2.24, 1.37, 2.7, 2.76, 2.76, 0.21);
     for (let t of [-1, 1]) tube(g, "bark", s * 3.58, 1.33, t * 2.63, 0.19, 3.21);
@@ -74,7 +97,7 @@ function hut(x, z, broken = false) {
 function well(g) {
   for (let j = 0; j < 13; j++) {
     let a = (tau * j) / 13;
-    box(g, "rock", 0.83 * sin(a), 0.43, 0.83 * cos(a), 0.43, 0.95, 0.32).rotation.y = a;
+    solid(g, 0.83 * sin(a), 0.43, 0.83 * cos(a), 0.43, 0.95, 0.32, "rock").rotation.y = a;
   }
   for (let s of [-1, 1]) {
     box(g, "darkwood", s * 0.84, 1.33, 0, 0.13, 2.7, 0.15);
@@ -108,6 +131,8 @@ function outposts() {
   for (let j = 0; j < 32; j++) {
     let x = 1031 + 3.45 * j,
       z = 294 + sin(j * 1.93) * 6;
+    if (roadMargin(x, z) <= 1.2) continue;
+    sceneryWalls.push({ x, z, y: elevation(x, z), a: 0, w: 0.83, h: 0.6, d: 0.64, b: g });
     oval(g, "rock", x - 1090, elevation(x, z), z - 294, 1.1, 0.62, 0.77);
   }
   for (let x of [-19, 14, 23]) beam(g, "bark", V(x, 2, -5), V(x + 2, 2, 6), 0.28);
@@ -123,11 +148,24 @@ function outposts() {
     if (!(i % 5)) oval(lake, "white", o.position.x, 0.06, o.position.z, 0.095, 0.057, 0.095);
   }
   let boat = groupAt(1266, 276);
-  for (let s of [-1, 1]) box(boat, "plank", 0.49 * s, 0.27, 0, 0.12, 0.58, 3.8).rotation.z = -s * 0.32;
+  for (let s of [-1, 1]) {
+    box(boat, "plank", 0.49 * s, 0.27, 0, 0.12, 0.58, 3.8).rotation.z = -s * 0.32;
+    sceneryWalls.push({
+      x: 1266 + s * 0.49 * cos(0.55),
+      z: 276 - s * 0.49 * sin(0.55),
+      a: 0.55,
+      y: boat.position.y + 0.27,
+      w: 0.08,
+      h: 0.29,
+      d: 1.9,
+      b: boat,
+    });
+  }
   for (let i = -1; i < 2; i++) box(boat, "darkwood", 0, 0.31, i * 1.12, 0.97, 0.13, 0.44);
   box(boat, "plank", 0, 0.05, 0, 0.95, 0.1, 3.76);
   boat.rotation.y = 0.55;
-  let tg = groupAt(tower.x + 3.7, tower.z),
+  Object.assign(tower, verge(tower.x + 3.7, tower.z, 2.6, 2.9, 0, false));
+  let tg = groupAt(tower.x, tower.z),
     y = tg.position.y;
   ladderTop = y + 11;
   for (let s of [-1, 1])
@@ -138,7 +176,7 @@ function outposts() {
     }
   platform(tg.position.x, tower.z, 4.8, 4.8, ladderTop, true);
   for (let s of [-1, 1]) {
-    box(tg, "plank", s * 0.44, 5.5, 2.5, 0.11, 11.4, 0.11);
+    solid(tg, s * 0.44, 5.5, 2.5, 0.11, 11.4, 0.11);
     solid(tg, 0, 12, s * 2.3, 4.8, 0.13, 0.13);
     box(tg, "darkwood", s * 1.32, 14, 0, 2.78, 0.17, 5.3).rotation.z = -s * 0.27;
     for (let a of [-1, 1]) box(tg, "bark", s * 1.88, 12.12, a * 1.88, 0.14, 3.44, 0.14);
@@ -157,14 +195,18 @@ function outposts() {
   ]) {
     let g = groupAt(x, z);
     for (let j = 0; j < 10; j++)
-      if (j !== 4) box(g, "bark", j, 0.55, 0, 0.1, 1.36, 0.12).rotation.z = 0.14 * sin(j * 9);
+      if (j !== 4 && roadMargin(x + j, z) > 0.25)
+        solid(g, j, 0.55, 0, 0.1, 1.36, 0.12, "bark").rotation.z = 0.14 * sin(j * 9);
     for (let j = 0; j < 4; j++)
-      box(g, "plank", j * 2.7, 0.76, 0, 2.57, 0.14, 0.08).rotation.z = 0.16 * cos(j);
+      if (roadMargin(x + j * 2.7, z) > 1.4)
+        solid(g, j * 2.7, 0.76, 0, 2.57, 0.14, 0.08).rotation.z = 0.16 * cos(j);
   }
   for (let [i, q] of secrets.entries()) {
     let { x, z } = xy(q),
       g = groupAt(x, z);
     if (i === 0) {
+      for (let s of [-1, 1])
+        sceneryWalls.push({ x: x + s * 2, z, y: g.position.y + 1.3, a: 0, w: 1, h: 2.5, d: 1, b: g });
       for (let s of [-1, 1]) oval(g, "rock", s * 2, 1.32, 0, 1.16, 2.77, 1.18);
       oval(g, "rock", 0, 3.72, 0, 3, 0.83, 1.54);
     }
@@ -181,11 +223,7 @@ function outposts() {
     box(g, "plank", -0.7, 0.63, 0.1, 1, 0.09, 0.72);
     box(g, "white", -0.76, 0.694, 0.1, 0.26, 0.02, 0.21).rotation.y = 0.24;
   }
-  let sign = groupAt(1015, 191.55);
-  sign.rotation.y = -1.89;
-  for (let s of [-1, 1]) tube(sign, "steel", s * 0.84, 1, 0, 0.052, 2.31);
-  box(sign, labelMaterial("КАПАНИ   •   18:10", "#263f42", "#ffefc9"), 0, 1.73, 0, 2.22, 0.58, 0.12);
-  box(sign, "plank", 0, 0.52, 0.28, 2.24, 0.11, 0.44);
+  roadSign("КАПАНИ   •   18:10", 1015, 196, true);
   for (let [name, x, z] of [
     ["КОРДОН   ↗", 1054, 206],
     ["МОСТ   ↑", 1093, 267],
@@ -194,11 +232,10 @@ function outposts() {
     ["СКАЛЫ   →", 762, 690],
     ["КОРДОН   →", 1084, 511],
   ]) {
-    let g = groupAt(x, z);
-    tube(g, "bark", 0, 0.84, 0, 0.08, 1.94);
-    box(g, labelMaterial(name, "#724b2c", "#fbeed1"), 0, 1.58, 0, 1.82, 0.41, 0.12);
+    roadSign(name, x, z);
   }
-  repairBoard = box(groupAt(785, 710), "plank", 0, 0.8, -0.32, 2, 0.31, 0.09);
+  fieldSites();
+  repairBoard = box(groupAt(bench.x, bench.z), "plank", 0, 0.8, -0.32, 2, 0.31, 0.09);
 }
 function siteTick() {
   for (let g of sites)

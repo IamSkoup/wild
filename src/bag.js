@@ -24,7 +24,9 @@ function slot(o, i, place = "inv") {
     data +
     ">" +
     (place === "belt" ? "<small>" + (i + 1) + "</small>" : "") +
-    (o ? imageTag(o.t) + (o.n > 1 ? "<b>" + o.n + "</b>" : "") + (player.gear[o.t] ? "<i>◆</i>" : "") : "") +
+    (o
+      ? imageTag(o.t) + (o.n > 1 ? "<b>" + o.n + "</b>" : "") + (player.gear[o.t] ? "<i>◆</i>" : "")
+      : "") +
     "</button>"
   );
 }
@@ -32,7 +34,12 @@ function swapSlot(i) {
   let inv = player.inv,
     j = dragIndex;
   if (!inv[j] || i === j) return;
-  if (inv[i]?.t === inv[j].t && !["kit", "torch"].includes(inv[i].t) && abs(inv[i].q - inv[j].q) < 12) {
+  if (
+    inv[i]?.t === inv[j].t &&
+    !toolsById[inv[i].t] &&
+    !["kit", "torch"].includes(inv[i].t) &&
+    abs(inv[i].q - inv[j].q) < 12
+  ) {
     inv[i].n += inv[j].n;
     inv[i].q = min(inv[i].q, inv[j].q);
     inv[j] = null;
@@ -52,6 +59,7 @@ function beltHTML(interactive = false) {
 }
 function bagUse() {
   if (selected >= 0) useItem(selected);
+  else if (player.load?.t === "tire") serviceItem(-1);
   if (screenMode === "bag" && !dead) inventory();
 }
 function toss() {
@@ -73,11 +81,11 @@ function recycle() {
   sound("dig_choppy");
   inventory();
 }
-const capacity = (b) => (b.t === "chest" ? 18 : 6);
+const capacity = (b) => (b === world.niva.trunk ? 24 : b.t === "cabinet" ? 30 : b.t === "chest" ? 18 : 6);
 function stash() {
   let o = selected < 0 ? player.load : player.inv[selected];
   if (!o || !canRemove(selected)) return;
-  if ((storage.t === "rack") !== bulky.includes(o.t))
+  if (storage !== world.niva.trunk && (storage.t === "rack") !== bulky.includes(o.t))
     return toast(storage.t === "rack" ? "Только крупные грузы" : "Для груза нужна дровница");
   if (!insert(storage.store, o, capacity(storage))) return toast("Хранилище заполнено");
   world.flags.stored = true;
@@ -114,7 +122,10 @@ function inventory() {
       "%</small></div></div><p>" +
       items[t].desc +
       '</p><div class="actions">' +
-      (selected >= 0
+      (toolsById[t] && o.q < 100 && atStation("table")
+        ? btn("Починить · " + (toolsById[t].tier >= 2 ? "1 деталь" : "1 камень"), "mend(" + selected + ")")
+        : "") +
+      (selected >= 0 || t === "tire"
         ? btn(wearable.includes(t) ? (p.gear[t] ? "Снять" : "Надеть") : "Использовать", "bagUse()", true)
         : "") +
       btn("Выложить", "toss()") +
@@ -173,6 +184,8 @@ function inventory() {
       ]
         .map(([n, k]) => metric(n, k === "st" ? Math.ceil(p.st) + " / " + STAMINA : Math.round(p[k]) + "%"))
         .join("") +
+      metric("Кварцит", world.wallet + " ◆") +
+      metric("Воздух", (p.air ?? 18).toFixed(1) + " °C") +
       metric("Температура", p.temp.toFixed(1) + " °C") +
       metric("Травмы", p.injury || "Нет") +
       (count("torch") ? metric("Заряд", Math.ceil(p.charge / 7.2) + "%") : "") +
@@ -198,52 +211,47 @@ function ingredients(c) {
     )
     .join(" · ");
 }
-function recipeMenu() {
-  if (creative() && !world.story) return resourceMenu();
-  panel(
-    "craft",
-    "Создание предметов",
-    '<p>Для работы у очага или стола подойдите к нему ближе.</p><div class="scroll catalog">' +
-      recipes
-        .map(
-          ([t, n, c, d, category, station, tool], i) =>
-            '<button onclick="craft(' +
-            i +
-            ')">' +
-            imageTag(t) +
-            "<div>" +
-            tag(category + " · " + d + " с") +
-            "<b>" +
-            items[t].name +
-            " × " +
-            n +
-            "</b><p>" +
-            ingredients(c) +
-            (station
-              ? "<br>" + plans[station][0] + (nearBuild(station) ? " ✓" : " · далеко или выключен")
-              : "") +
-            (tool ? " · Инструменты " + (player.inv.find((o) => o?.t === "kit")?.q || 0) + "%" : "") +
-            "</p></div></button>",
-        )
-        .join("") +
-      "</div>",
-    false,
-    "resume()",
-  );
-}
+const planGroups = {
+  get Все() {
+    return Object.keys(plans);
+  },
+  Дом: ["base", "floor", "wall", "window", "door", "roof", "stairs", "divider", "porch"],
+  Мебель: ["bed", "seat", "chair", "shelf", "cabinet", "chest", "light"],
+  Лагерь: ["tent", "campfire", "fire", "canopy", "rack", "sign"],
+  Хозяйство: [
+    "table",
+    "stove",
+    "workshop",
+    "radiator",
+    "plot",
+    "barrel",
+    "fence",
+    "gate",
+    "lantern",
+    "garage",
+    "carport",
+  ],
+};
+let planGroup = "Все";
 function buildMenu() {
   panel(
     "build",
     "Строительство",
-    '<div class="split"><label><input type="checkbox" ' +
+    '<div class="planTabs">' +
+      Object.keys(planGroups)
+        .map((k) => btn(k, "planGroup=this.textContent;buildMenu()", planGroup === k))
+        .join("") +
+      '</div><div class="split"><label><input type="checkbox" ' +
       (reinforced ? "checked" : "") +
       ' onchange="reinforced=this.checked;buildMenu()"> Усилить металлом · +80 прочности</label><small>Размер модуля 3 × 3 м</small></div><div class="scroll catalog">' +
-      Object.keys(plans)
+      planGroups[planGroup]
         .map(
           (t) =>
             "<button onclick=\"design('" +
             t +
-            "',reinforced)\"><div><b>" +
+            "',reinforced)\">" +
+            imageTag("plan-" + t) +
+            "<div><b>" +
             plans[t][0] +
             "</b> · " +
             (creative() ? "сразу" : plans[t][2] + " с") +
@@ -265,6 +273,9 @@ function manage(b) {
     metric("Прочность", Math.ceil(b.hp) + " / " + (b.reinforced ? 180 : 100)) +
       '<div class="actions">' +
       btn(creative() ? "Починить" : "Починить · 1 ветка", "repair(managing)") +
+      (["wall", "window", "door"].includes(b.t) && !b.lined
+        ? btn("Утеплить · 1 утеплитель", "insulate(managing)")
+        : "") +
       btn("Переместить", "moveStructure()") +
       btn("Разобрать", "dismantle(managing)") +
       "</div>",
@@ -299,26 +310,9 @@ const progress = (f) =>
 function hud() {
   let p = player;
   document.body.classList.toggle("sleep", sleeping > 0);
-  document.body.classList.toggle("optics", activeItem === "binocular" && !p.load);
+  document.body.classList.toggle("optics", activeItem === "binocular" && !p.load && !swing);
   $("#hud").hidden = hiddenHUD && !trial && !sleeping;
-  $("#vitals").innerHTML = [
-    ["hp", "#df8976"],
-    ["food", "#d7b674"],
-    ["water", "#9bc7d7"],
-    ["st", "#bdce91"],
-  ]
-    .filter(([k]) => (k === "st" ? p.st < 285 : p[k] < 61))
-    .map(
-      ([k, c]) =>
-        '<span class="vital" style="--v:' +
-        c +
-        ";--n:" +
-        (k === "st" ? (100 * p.st) / STAMINA : p[k]) +
-        '">' +
-        svg(k) +
-        "</span>",
-    )
-    .join("");
+  vitalPanel();
   $("#readout").innerHTML =
     (creative()
       ? "Креатив · " +
@@ -336,12 +330,26 @@ function hud() {
             " м<br>"
           : "")
       : "") +
-    (p.injury ? p.injury + "<br>" : "") +
+    (recipes[world.pin]
+      ? items[recipes[world.pin][0]].name + "<br>" + ingredients(recipes[world.pin][2]) + "<br>"
+      : "") +
+    (toolsById[activeItem]
+      ? items[activeItem].name + " · " + Math.ceil(toolStack()?.q || 0) + "%<br>"
+      : "") +
+    (settings.hints && world.elapsed < 90 && !world.story && !creative()
+      ? keyLabel("craft") +
+        " · Крафт　" +
+        keyLabel("build") +
+        " · Строить　" +
+        keyLabel("journal") +
+        " · Дневник<br>"
+      : "") +
     (activeItem === "watch" ? clockString() + " · " + weatherNames[world.weather] : "") +
     (p.load ? items[p.load.t].name + " · " + keyLabel("drop") : "");
-  $("#aim").hidden = ["map", "paper", "binocular"].includes(activeItem);
+  $("#aim").hidden = !swing && ["map", "paper", "binocular"].includes(activeItem);
   let msg = "";
-  if (sleeping) msg = "Сон · " + clockString() + " · Esc для пробуждения" + progress(1 - sleeping / napTotal);
+  if (sleeping)
+    msg = "Сон · " + clockString() + " · Esc для пробуждения" + progress(1 - sleeping / napTotal);
   else if (trial?.tree) msg = treeHUD();
   else if (trial)
     msg =
@@ -365,8 +373,9 @@ function hud() {
   else if (p.perch) msg = hint("use", "Спуститься · " + (p.y - p.perch.base.y).toFixed(1) + " м");
   else if (focusObj)
     msg = hint("use", focusObj.text) + (focusObj.manage ? "  " + hint("manage", "Осмотреть") : "");
-  else if (!document.pointerLockElement && !dragging && !activeItem) msg = "Щёлкните для обзора мышью";
-  if (world.ride || (world.story === 1 && world.arrival < 18)) msg = "";
+  else if (!document.pointerLockElement && !dragging && !activeItem && !swing)
+    msg = "Щёлкните для обзора мышью";
+  if (world.story === 1 && world.arrival < 18) msg = "";
   if ($("#prompt").innerHTML !== msg) $("#prompt").innerHTML = msg;
   expeditionHUD();
   driveHud(world.niva);

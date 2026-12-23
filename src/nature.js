@@ -50,17 +50,7 @@ function natureInit() {
     ["НЕ СОРИТЬ", 357, 719, 4.88],
     ["КОРДОН →", 891, 526, 1.62],
   ];
-  for (let [text, u, v, a] of signs) {
-    let g = new T.Group(),
-      x = u * S,
-      z = v * S + 2.74;
-    g.position.set(x, elevation(x, z), z);
-    g.rotation.set(0.065, a, -0.094);
-    fixed.add(g);
-    tube(g, "bark", 0, 0.88, 0, 0.078, 2.05);
-    box(g, "plank", 0, 1.73, 0, 1.62, 0.46, 0.105);
-    box(g, labelMaterial(text, "#314039", "#e0d6b3"), 0, 1.73, 0.059, 1.55, 0.41, 0.015);
-  }
+  for (let [title, x, z] of signs) roadSign(title, x, z);
   for (let [u, v] of [
     [380, 722],
     [677, 688],
@@ -73,6 +63,17 @@ function natureInit() {
     for (let j = 0; j < 11; j++) {
       let X = x + sin(j * 6.1) * (2 + j * 0.22),
         Z = z + cos(j * 1.61) * 2;
+      if (roadMargin(X, Z) < 0.42) continue;
+      sceneryWalls.push({
+        x: X,
+        z: Z,
+        y: elevation(X, Z) - 0.07,
+        w: 0.24,
+        h: 0.12 + (j % 3) * 0.055,
+        d: 0.15,
+        a: j * 2.74,
+        b: fixed,
+      });
       let piece = box(
         fixed,
         j % 3 ? "wall" : "rock",
@@ -106,6 +107,11 @@ function natureInit() {
     let o = add(fixed, geo, "rock", x, elevation(x, z) - 1.53, z);
     o.scale.set(1.5 + r() * 3, 1.72 + r() * 1.02, 1 + r() * 2);
     o.rotation.y = r() * 3;
+    if (roadMargin(x, z) < max(o.scale.x, o.scale.z)) {
+      o.removeFromParent();
+      geo.dispose();
+      continue;
+    }
     rockTops.push({ x, z, y: o.position.y, a: o.rotation.y, w: o.scale.x, h: o.scale.y, d: o.scale.z });
   }
   for (let l of paths)
@@ -166,7 +172,10 @@ function reflections() {
   let visible = waterObjects.filter((a) => a.o.visible);
   for (let { o } of visible) {
     o.visible = false;
-    o.material.uniforms.projection.value.multiplyMatrices(refCam.projectionMatrix, refCam.matrixWorldInverse);
+    o.material.uniforms.projection.value.multiplyMatrices(
+      refCam.projectionMatrix,
+      refCam.matrixWorldInverse,
+    );
   }
   sky.position.copy(refCam.position);
   let save = hand.visible;
@@ -252,7 +261,8 @@ function particles(dt) {
       y = p.y + 12 - ((now * (w.season === 3 ? 2.5 : 13) + i * 1.27) % 15);
     if (y < p.y + 4 && (sheltered(x, z, y) || inNiva(x, z, y, 0.09))) y -= 17;
     let glow = beamStrength(x, z) * clamp(1 - abs(y - w.niva.y - 0.8) * 0.41);
-    for (let k = 0; k < 2; k++) rainTint.set([0.67 + glow * 1.6, 0.74 + glow * 1.37, 0.79 + glow], j + k * 3);
+    for (let k = 0; k < 2; k++)
+      rainTint.set([0.67 + glow * 1.6, 0.74 + glow * 1.37, 0.79 + glow], j + k * 3);
     rainData.set([x, y, z, x - 0.087 * w.wind, y + (w.season === 3 ? 0.065 : 0.446), z], j);
   }
   rainGeo.attributes.color.needsUpdate = true;
@@ -269,7 +279,11 @@ function particles(dt) {
   for (let [i, m] of leaves.entries()) {
     m.visible = w.season === 2 || (w.wind > 0.8 && w.season !== 3);
     if (m.position.y < p.y - 2 || dist(m.position, p) > 16) {
-      m.position.set(p.x + Math.random() * 20 - 10, p.y + Math.random() * 12, p.z + Math.random() * 20 - 10);
+      m.position.set(
+        p.x + Math.random() * 20 - 10,
+        p.y + Math.random() * 12,
+        p.z + Math.random() * 20 - 10,
+      );
     }
     m.position.x += dt * (sin(now + i) + w.wind);
     m.position.y -= dt * (0.48 + w.wind);

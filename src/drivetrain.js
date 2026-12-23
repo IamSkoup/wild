@@ -101,12 +101,16 @@ function contact(x, z, y, foot = false) {
     lane = d < (sample(highwayGrid, x, z) < 4 ? 2.6 : 1.63),
     sand = !lane && (pondR(ponds[0], x, z) < 1.22 || g < 2),
     soft =
-      0.46 + 0.25 * sin(x * 0.31 + z * 0.27) + 0.2 * cos(z * 0.61 - x * 0.18) + 0.25 * (1 - smooth(2, 18, g)),
+      0.46 +
+      0.25 * sin(x * 0.31 + z * 0.27) +
+      0.2 * cos(z * 0.61 - x * 0.18) +
+      0.25 * (1 - smooth(2, 18, g)),
     rut = world.ruts?.[rutKey(x, z)],
     cut = rut ? rut[0] * exp(-max(0, world.elapsed - rut[1]) / 210) : 0,
     depth = water ? max(0, water.y - h) : 0,
     mud = clamp((wet - 0.24) * 1.35) * clamp(soft) * (lane ? 1 : sand ? 0.32 : 0.52),
-    type = water && world.season === 3 ? 6 : h > elevationY + 0.095 ? 5 : paved ? 0 : sand ? 3 : lane ? 1 : 2;
+    type =
+      water && world.season === 3 ? 6 : h > elevationY + 0.095 ? 5 : paved ? 0 : sand ? 3 : lane ? 1 : 2;
   if ([0, 5, 6].includes(type)) mud = cut = 0;
   if (mud > 0.22) type = 4;
   let pool = poolAt(x, z);
@@ -116,7 +120,8 @@ function contact(x, z, y, foot = false) {
     0.18 * mud * mud +
     cut * 0.9 +
     min(0.35, depth * 0.7);
-  let grip = [0.97, 0.72, 0.62, 0.49, 0.69, 0.73, 0.17][type] * (1 - wet * 0.22) - mud * 0.405 - depth * 0.34;
+  let grip =
+    [0.97, 0.72, 0.62, 0.49, 0.69, 0.73, 0.17][type] * (1 - wet * 0.22) - mud * 0.405 - depth * 0.34;
   if (world.season === 3) grip *= 0.64;
   return { x, z, type, depth, mud, cut, h: h - cut - mud * 0.055, drag, grip: max(0.09, grip) };
 }
@@ -139,7 +144,11 @@ function digRut(w, s, c, dt) {
     if (world.rutQueue.length >= 1400) delete r[world.rutQueue.shift()];
     world.rutQueue.push(key);
   }
-  r[key] = [min(0.137, s.cut + s.mud * dt * (0.22 + 0.045 * w.slip + 0.033 * abs(c.v))), world.elapsed, c.a];
+  r[key] = [
+    min(0.137, s.cut + s.mud * dt * (0.22 + 0.045 * w.slip + 0.033 * abs(c.v))),
+    world.elapsed,
+    c.a,
+  ];
 }
 function power(c) {
   return c.battery > 0.002 || c.run;
@@ -151,6 +160,12 @@ function warmth(c) {
   return power(c) ? (((c.heat / 3) * c.fan) / 3) * smooth(22, 75, c.temp) : 0;
 }
 function serviceTick(c, dt) {
+  let roof = world.builds?.find((b) => {
+    if (!["garage", "carport"].includes(b.t) || abs(b.y - c.y) > 2 || dist(b, c) > 4) return false;
+    let [x, z] = localXZ(b, c.x, c.z);
+    return abs(x) < 2.35 && abs(z) < 3.1;
+  });
+  let rain = roof ? 0 : world.rain;
   let draw =
     0.000003 +
     (c.key * 0.00013 +
@@ -162,34 +177,52 @@ function serviceTick(c, dt) {
       c.radio * 0.00013 +
       c.hazard * 0.00014);
   c.battery = clamp(c.battery + dt * ((c.run ? 0.00196 : 0) - draw - (c.start > 0 ? 0.018 : 0)));
-  let ambient = [8, 18, 6, -4][world.season] - world.rain * 5;
+  let ambient = world.outside ?? [8, 18, 6, -4][world.season] - rain * 5;
+  if (roof?.t === "garage") ambient = mix(ambient, 12, 0.28);
+  if (c.start > 0 && ambient < 0) c.battery = clamp(c.battery - dt * 0.00055 * abs(ambient));
   let load = c.run ? 0.45 + (c.rpm / 5200) * (0.25 + c.gas) : 0;
   c.fuel = max(0, c.fuel - dt * load * (0.001 + 0.0014 * c.gas));
   c.temp +=
     dt *
     (load * 1.06 -
       (c.temp - ambient) *
-        (0.003 + 0.001 * world.rain + 0.00027 * abs(c.v) + smooth(78, 94, c.temp) * c.coolant * 0.024));
+        (0.003 + 0.001 * rain + 0.00027 * abs(c.v) + smooth(78, 94, c.temp) * c.coolant * 0.024));
   c.coolant = clamp(c.coolant - dt * (max(0, c.damage - 0.37) * 0.0007 + max(0, c.temp - 105) * 0.00003));
   c.oil = clamp(c.oil - dt * load * (0.00001 + 0.00045 * c.damage));
   c.wear = clamp(
     c.wear + dt * load * (0.000006 + 0.002 * max(0, 0.32 - c.oil) + max(0, c.temp - 107) * 0.00006),
   );
+  if (world.level === 3) {
+    Object.assign(c, {
+      oil: 1,
+      damage: 0,
+      wear: 0,
+      coolant: 1,
+      fuel: 42,
+      battery: 1,
+      temp: min(95, c.temp),
+    });
+    for (let w of c.wheels) w.health = 1;
+  }
   if (c.run && (!c.fuel || c.temp > 126 || c.damage + c.wear >= 1 || !c.oil)) c.run = false;
-  let humid = (c.inside ? 0.0025 + player.wet * 0.00006 : 0) + world.rain * 0.017;
+  let humid = (c.inside ? 0.0025 + player.wet * 0.00006 : 0) + rain * 0.017;
   let fogRate = humid - vent(c) * 0.052 - warmth(c) * 0.11 - 0.006 * c.fan * power(c) - 0.004;
   c.fog = clamp(c.fog + dt * fogRate);
   c.rearFog = clamp(c.rearFog + dt * (fogRate * 0.68 - 0.105 * (c.defrost && power(c))));
   c.washer = max(0, c.washer - dt);
   let wiping = power(c) && (c.wipe || c.washer);
-  c.wetGlass = clamp(c.wetGlass + dt * (world.rain * 0.15 - 0.013 + (c.washer ? 0.8 : 0)));
+  c.wetGlass = clamp(c.wetGlass + dt * (rain * 0.15 - 0.013 + (c.washer ? 0.8 : 0)));
   c.glass = clamp(
-    c.glass - dt * (wiping ? (c.washer ? 0.42 : 0.013 * c.wetGlass * c.wipe) : 0.0007 * world.rain),
+    c.glass - dt * (wiping ? (c.washer ? 0.42 : 0.013 * c.wetGlass * c.wipe) : 0.0007 * rain),
   );
 }
 function driveStep(c, input, dt) {
   const mass =
-    1210 + (c.inside ? 75 : 0) + c.trunk.store.reduce((s, o) => (o ? s + items[o.t].w * o.n : s), 0);
+    1210 +
+    (c.inside ? 75 : 0) +
+    (c.winterKit ? 3.4 : 0) +
+    c.can * 0.8 +
+    c.trunk.store.reduce((s, o) => (o ? s + items[o.t].w * o.n : s), 0);
   const speed = abs(c.v);
   c.gas = mix(c.gas, input.gas, 1 - exp(-dt * 14));
   c.brake = mix(c.brake, input.brake, 1 - exp(-dt * 22));
@@ -234,7 +267,11 @@ function driveStep(c, input, dt) {
   let resistance = c.rpm > 0 ? 10 + 0.004 * c.rpm : 0;
   let capacity = 175 * (1 - c.clutch);
   let coupling = ratio
-    ? clamp(((c.rpm * PI) / 30 - shaft) * min(3, 0.7 / (dt * (4 + (ratio * ratio) / 6))), -capacity, capacity)
+    ? clamp(
+        ((c.rpm * PI) / 30 - shaft) * min(3, 0.7 / (dt * (4 + (ratio * ratio) / 6))),
+        -capacity,
+        capacity,
+      )
     : 0;
   c.rpm = clamp(c.rpm + ((torque - resistance - coupling) * dt * 30) / (PI * 0.25), 0, 6700);
   if (c.run && c.rpm < 460) c.run = false;
@@ -279,6 +316,7 @@ function driveStep(c, input, dt) {
     trialSpin = slow(trialSpin, (brake * dt) / 1.55);
     let delta = trialSpin * radius - forward;
     let traction = normal * s.grip * (0.39 + 0.61 * w.health);
+    if (c.winterKit && world.season === 3) traction *= s.type === 6 ? 1.65 : 1.23;
     let slip = abs(w.spin * radius - forward);
     w.slip = slip;
     let cap = traction * (1 - 0.24 * smooth(1, 6, slip));
@@ -354,13 +392,15 @@ function nivaCrash(c, p) {
   for (let z of [-1.09, 0, 1.09]) {
     let q = carPoint(p, 0, z),
       { x, z: b } = q;
+    if (typeof blockedNode === "function" && blockedNode(x, b, c.y, 0.82)) return true;
     if (!inside(x, b)) return true;
     let pool = waterAt(x, b);
     if (pool && world.season !== 3 && pool.y - floorAt(x, b, c.y) > 0.52) return true;
     for (let i = floor((x - 1.5) / C); i <= floor((x + 1.5) / C); i++)
       for (let j = floor((b - 1.5) / C); j <= floor((b + 1.5) / C); j++) {
         let trees = chunks.get(i + "_" + j)?.trunks;
-        if (trees) for (let tree of trees) if (dist(q, tree) < 0.82 + tree.r) return true;
+        if (trees)
+          for (let tree of trees) if (!world.gone?.[tree.key] && dist(q, tree) < 0.82 + tree.r) return true;
       }
     for (let wall of walls) {
       if (
@@ -392,7 +432,6 @@ function validNiva(w, item) {
         (typeof b[k] === "number" ? Number.isFinite(v[k]) : typeof b[k] === typeof v[k]),
     );
   return (
-    (!w.ride || !c.inside) &&
     matches(c, base) &&
     inside(c.x, c.z) &&
     [-1, 0, 1, 2, 3, 4, 5].includes(c.gear) &&
@@ -411,6 +450,8 @@ function validNiva(w, item) {
     (!c.needles || (c.needles.length === 4 && c.needles.every(Number.isFinite))) &&
     Array.isArray(w.rutQueue) &&
     w.rutQueue.length <= 1400 &&
-    w.rutQueue.every((k) => Number.isInteger(k) && w.ruts[k].length === 3 && w.ruts[k].every(Number.isFinite))
+    w.rutQueue.every(
+      (k) => Number.isInteger(k) && w.ruts[k].length === 3 && w.ruts[k].every(Number.isFinite),
+    )
   );
 }

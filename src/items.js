@@ -12,7 +12,7 @@ mush|Грибы|0.16|Ингредиент для блюда у очага.
 cone|Шишка|0.08|Можно разобрать на кору.
 bottle|Пустая бутылка|0.05|У воды можно наполнить.
 glass|Стеклянная бутылка|0.34|Ёмкость для воды.
-canister|Канистра|0.65|Запас для трёх порций воды.
+canister|Канистра для воды|0.65|Запас для трёх порций воды.
 tire|Покрышка|7|Тяжёлый груз. Разбирается на детали.
 pallet|Поддон|9|Можно разобрать на доски через рюкзак.
 board|Доска|3|Длинномер. Можно разобрать на рейки.
@@ -116,7 +116,13 @@ function stack(t, n = 1, q = 100) {
 }
 function insert(inv, o, cap) {
   let p = inv.find(
-    (a) => a && a.t === o.t && abs(a.q - o.q) < 12 && !bulky.includes(a.t) && !["kit", "torch"].includes(a.t),
+    (a) =>
+      a &&
+      a.t === o.t &&
+      abs(a.q - o.q) < 12 &&
+      !bulky.includes(a.t) &&
+      !toolsById[a.t] &&
+      !["kit", "torch"].includes(a.t),
   );
   if (p) {
     p.q = (p.q * p.n + o.q * o.n) / (p.n + o.n);
@@ -186,6 +192,19 @@ function useItem(i) {
   let t = o.t,
     p = player;
   if (t === "map") return mapPanel();
+  if (toolsById[t]) {
+    if (o.q <= 0) return toast("Нужен ремонт на верстаке");
+    equippedTool = activeItem === t && o === equippedTool ? null : o;
+    activeItem = equippedTool ? t : "";
+    resume();
+    return;
+  }
+  if (t === "crystal") {
+    playerCoins(o.n);
+    consume(i, o.n);
+    return;
+  }
+  if (Object.hasOwn(serviceKeys, t)) return serviceItem(i);
   if (foodValue[t]) {
     if (o.q <= 0) {
       toast("Продукт испортился");
@@ -194,6 +213,7 @@ function useItem(i) {
     let [food, water] = foodValue[t];
     p.food = clamp(p.food + food, 0, 100);
     p.water = clamp(p.water + water, 0, 100);
+    if (t === "water") p.temp = max(min(p.temp, 36.7), p.temp - 0.45);
     if (t === "dirty") hurt(9, "Некачественная вода");
     world.flags[food ? "ate" : "drank"] = true;
     reach = 1;
@@ -213,7 +233,11 @@ function useItem(i) {
         toast("Освободите лишние ячейки и уменьшите вес");
         return;
       }
-    } else p.gear[t] = 1;
+    } else {
+      if (t === "coat") delete p.gear.parka;
+      if (t === "parka") delete p.gear.coat;
+      p.gear[t] = 1;
+    }
     sound("dig_snappy");
   } else if (t === "med" || t === "bandage") {
     p.hp = min(100, p.hp + (t === "med" ? 55 : 18));
@@ -257,36 +281,43 @@ function fillWater(t) {
   toast("Сырая вода · Качество 30%");
 }
 function spoil(dt) {
-  for (let array of [player.inv, world.drops, world.niva.trunk.store, world.niva.box.store, ...[...world.builds, ...world.furniture].map((b) => b.store)])
+  for (let array of [
+    player.inv,
+    world.drops,
+    world.niva.trunk.store,
+    world.niva.box.store,
+    ...[...world.builds, ...world.furniture].map((b) => b.store),
+  ])
     for (let o of array) if (o && perish[o.t]) o.q = max(0, o.q - (100 * dt) / perish[o.t]);
 }
-function craft(i) {
-  if (creative()) {
-    let [t, n] = recipes[i];
-    if (give(stack(t, n))) {
-      world.flags.crafted = true;
-      resume();
-    }
-    return;
-  }
-  let [t, n, cost, time, , station, tool] = recipes[i];
-  if (station && !nearBuild(station)) return toast("Подойдите к объекту «" + plans[station][0] + "»");
-  let kit = player.inv.find((o) => o?.t === "kit");
-  if (tool && !kit) return toast("Нужны инструменты");
-  if (!pay(cost)) return toast("Не хватает материалов");
-  if (tool) {
-    kit.q -= 8;
-    if (kit.q <= 0) consume(player.inv.indexOf(kit));
-  }
-  resume();
+function craft(i, repeats = 1) {
+  if (task || !recipes[i]) return;
+  let msg = canCraft(i);
+  if (msg) return toast(msg);
+  let [t, n, cost, time, category, station, tool] = recipes[i];
+  let kit = player.inv.find((o) => o?.t === "kit"),
+    saw = player.inv.find((o) => toolsById[o?.t]?.kind === "saw" && o.q > 0);
+  let skill = category === "Еда" ? "cooking" : "craft";
+  if (!creative() && !pay(cost)) return;
+  if (screenMode !== "game") resume();
+  let speed = tool === "saw" ? toolsById[saw?.t]?.speed || 1 : 1;
   beginTask(
-    "Создание · " + items[t].name,
-    time,
+    "Создание · " + items[t].name + " × " + repeats,
+    time / (speed * (1 + 0.04 * rank(skill))),
     () => {
-      give(stack(t, n), true);
+      if (!creative() && !atStation(station)) {
+        for (let [k, num] of Object.entries(cost)) give(stack(k, num), true);
+        return toast("Работа прервана · проверьте станцию");
+      }
+      if (!creative() && tool === true && (kit.q -= 4) <= 0) consume(player.inv.indexOf(kit));
+      if (tool === "saw") wearTool(saw);
+      give(stack(t, n, toolsById[t] ? 100 + rank("craft") * 3 : 100), true);
       world.flags.crafted = true;
+      learn(skill);
       toast(items[t].name + " × " + n);
+      if (repeats > 1) craft(i, repeats - 1);
     },
     cost,
   );
+  if (task && tool === "saw") task.tool = saw.t;
 }

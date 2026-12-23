@@ -87,7 +87,7 @@ function field(lines, limit) {
   return f;
 }
 const roadGrid = field(paths, 14),
-  highwayGrid = field(paths.slice(0, 2), 8),
+  highwayGrid = field(paths.slice(0, 2), 14),
   ditchGrid = field(gullies, 56);
 function sample(f, x, z) {
   let a = floor(x),
@@ -99,7 +99,7 @@ function sample(f, x, z) {
 const road = (x, z) => sample(roadGrid, x, z),
   ditch = (x, z) => sample(ditchGrid, x, z);
 const house = { x: 1107 * S, z: 515 * S },
-  bench = { x: 785 * S, z: 711 * S },
+  bench = { x: 785 * S, z: 705 * S },
   start = { x: 1013 * S, z: 188.6 * S, yaw: 1.9, pitch: -0.043 };
 const ponds = [
   { x: 870, z: 181, a: 54, b: 36, rot: 0.05, y: 11 },
@@ -144,14 +144,24 @@ const places = [
     294,
     "Бригады из двух сёл начинали мост с разных берегов. Сошлись ровно посередине.",
   ],
-  ["Сосновая гора", 733, 404, "За последним поворотом видны опоры вышки. Отсюда когда-то следили за лесом."],
-  ["Заброшенная деревня", 1190, 551, "Последний дом опустел в мае. Хозяйка всё ещё приезжает за смородиной."],
+  [
+    "Сосновая гора",
+    733,
+    404,
+    "За последним поворотом видны опоры вышки. Отсюда когда-то следили за лесом.",
+  ],
+  [
+    "Заброшенная деревня",
+    1190,
+    551,
+    "Последний дом опустел в мае. Хозяйка всё ещё приезжает за смородиной.",
+  ],
   ["Остановка", 1013, 189, "Последний рейс уходит на восток. Дальше только пешком."],
 ];
 const secrets = [
   ["Каменные ворота", 802, 688, "Внизу на камне процарапано «Лида и Саша, 1971»."],
   ["Стоянка изыскателей", 949, 407, "В жестяной банке сухая записка. «Просеку отвели в обход гнезда»."],
-  ["Северный схрон", 929, 157, "Вместо компаса здесь лежала записка. «Отнесу на вышку до вторника»."],
+  ["Северный схрон", 929, 150, "Вместо компаса здесь лежала записка. «Отнесу на вышку до вторника»."],
   [
     "Фотолаборатория",
     1168,
@@ -203,10 +213,27 @@ function region(x, z) {
     return 3;
   return 2;
 }
+// Clearance is measured against both the paved road and the smaller tracks.
+function roadMargin(x, z) {
+  return min(road(x, z) - 2.05, sample(highwayGrid, x, z) - 3.15);
+}
+const trader = { x: 1000, z: 180 },
+  mine = { x: 802, z: 675 };
+const depots = [
+  { x: 1160, z: 580, title: "Склад" },
+  { x: 1174, z: 564, title: "Старый гараж" },
+  { x: 577, z: 372, title: "Сарай" },
+];
 function clearSite(x, z) {
+  if (
+    (abs(x - 1000) < 6 && abs(z - 180) < 5) ||
+    (abs(x - 802) < 7 && abs(z - 675) < 15) ||
+    (abs(x - 1160) < 6 && abs(z - 580) < 5)
+  )
+    return true;
   return (
     (abs(x - 1190) < 32 && abs(z - 551) < 23) ||
-    (abs(x - 733) < 7 && abs(z - 404) < 7) ||
+    (abs(x - tower.x) < 5 && abs(z - tower.z) < 6) ||
     (abs(x - 870) < 9 && z < 235 && z > 206) ||
     (abs(x - 578) < 11 && abs(z - 372) < 9) ||
     (abs(x - 1090) < 4 && abs(z - 294) < 24) ||
@@ -243,7 +270,8 @@ function elevation(x, z) {
   // Shallow washboard, twin channels and a smoother approach to the bridge.
   if (d < 2.7 && (z > 490 || sample(highwayGrid, x, z) > 2.6)) {
     let shoulders = 1 - smooth(1.1, 2.7, d);
-    y += shoulders * (0.038 * sin(0.89 * x + 0.59 * z) * cos(1.14 * z) - 0.043 * exp(-((d - 0.73) ** 2) * 6));
+    y +=
+      shoulders * (0.038 * sin(0.89 * x + 0.59 * z) * cos(1.14 * z) - 0.043 * exp(-((d - 0.73) ** 2) * 6));
   }
   y -= 0.09 * (1 - smooth(0.8, 2.7, d));
   for (let p of ponds)
@@ -261,6 +289,9 @@ function elevation(x, z) {
         smooth(16, 17.5, abs(z - 294)) *
         (1 - smooth(18, 24, abs(z - 294))),
     );
+  if (abs(x - 802) < 6 && abs(z - 675) < 15)
+    y -= 5.6 * (1 - smooth(2.7, 5.9, abs(x - 802))) * smooth(660, 665, z) * (1 - smooth(678, 688, z));
+  if (abs(x - 1160) < 8 && abs(z - 580) < 7) y = mix(10, y, smooth(4, 7, max(abs(x - 1160), abs(z - 580))));
   return mix(11, y, smooth(12, 31, max(abs(x - house.x), abs(z - house.z))));
 }
 function slope(x, z) {
@@ -274,6 +305,30 @@ function paperMap() {
   pen.fillStyle = "#d3bc8f";
   pen.fillRect(0, 0, c.width, c.height);
   pen.translate(-120, -60);
+  pen.strokeStyle = "#765b3226";
+  pen.lineWidth = 1;
+  for (let x = 200; x < 1540; x += 100) {
+    pen.beginPath();
+    pen.moveTo(x, 60);
+    pen.lineTo(x, 920);
+    pen.stroke();
+  }
+  for (let z = 100; z < 920; z += 100) {
+    pen.beginPath();
+    pen.moveTo(120, z);
+    pen.lineTo(1540, z);
+    pen.stroke();
+  }
+  pen.strokeStyle = "#675436";
+  pen.lineWidth = 2;
+  pen.strokeRect(135, 75, 1390, 830);
+  pen.fillStyle = "#503d2d";
+  pen.font = "18px Plex";
+  pen.fillText("0       100 м", 260, 231);
+  pen.fillRect(260, 202, 100, 5);
+  pen.fillRect(260, 197, 2, 14);
+  pen.fillRect(358, 197, 2, 14);
+  pen.fillText("◆ лавка     ● места", 1153, 882);
   function stroke(l, col, width, fill = false) {
     pen.beginPath();
     for (let [x, z] of l) pen.lineTo(x, z);

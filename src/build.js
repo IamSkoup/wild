@@ -59,6 +59,7 @@ function hitbox(b, x, y, z, w, h, d) {
   });
 }
 function blocked(x, z, y, skip = null) {
+  if (blockedNode(x, z, y, 0.24)) return true;
   for (let t of colliders)
     if (
       t !== skip &&
@@ -95,7 +96,8 @@ function floorAt(x, z, y = player.y) {
       w = b.t === "ruin" ? 6 : stairs ? 0.74 : 1.52,
       d = b.t === "ruin" ? 4.6 : 1.54;
     if (abs(u) < w && abs(v) < d) {
-      let a = b.y + (stairs ? clamp((1.5 - v) / 3) * 2.7 : b.t === "ruin" ? 0.16 : b.t === "roof" ? 2.75 : 0);
+      let a =
+        b.y + (stairs ? clamp((1.5 - v) / 3) * 2.7 : b.t === "ruin" ? 0.16 : b.t === "roof" ? 2.75 : 0);
       if (a < y + 0.55) h = max(h, a);
     }
   }
@@ -107,33 +109,29 @@ function nearBuild(t, r = 3.6) {
   );
 }
 function sheltered(x, z, y) {
+  if (abs(x - trader.x) < 2.6 && abs(z - trader.z) < 2.15 && y < elevation(trader.x, trader.z) + 3)
+    return true;
+  if (
+    abandoned.some((b, i) => {
+      let warehouse = i === abandoned.length - 1;
+      return (
+        abs(x - b.x - (warehouse ? 0 : 2)) < (warehouse ? 3 : 3.6) &&
+        abs(z - b.z - 1) < (warehouse ? 3 : 2.7) &&
+        y < elevation(b.x, b.z) + 3
+      );
+    })
+  )
+    return true;
   return (
     (abs(x - house.x) < 6 && abs(z - house.z) < 4.65 && y < 14.42) ||
-    world.builds.some(
-      (b) =>
-        (cover.includes(b.t) || b.t === "tent") &&
-        abs(b.x - x) < 1.64 &&
-        abs(b.z - z) < 1.64 &&
-        y < b.y + 2.77,
-    )
-  );
-}
-function protection() {
-  if(world.niva?.inside){
-    roofed=true;
-    shelter=.94-.74*vent(world.niva);
-    heated=warmth(world.niva)>.18;
-    return;
-  }
-  let { x, z, y } = player;
-  roofed = sheltered(x, z, y);
-  heated = !!nearBuild("fire", 4);
-  shelter = clamp(
-    (roofed ? 0.3 : 0) +
-      (dist(house, player) < 5
-        ? 0.6
-        : world.builds.filter((b) => barrier.includes(b.t) && !b.open && dist(b, player) < 3.4).length *
-          0.16),
+    world.builds.some((b) => {
+      if (y > b.y + 2.76 || y < b.y - 1) return false;
+      if (["garage", "carport"].includes(b.t)) {
+        let [u, v] = localXZ(b, x, z);
+        return abs(u) < 2.35 && abs(v) < 3.1;
+      }
+      return (cover.includes(b.t) || b.t === "tent") && abs(b.x - x) < 1.64 && abs(b.z - z) < 1.64;
+    })
   );
 }
 function modelBuild(b, preview = false) {
@@ -203,7 +201,7 @@ function modelBuild(b, preview = false) {
       part(0.65, h + 0.26, 0, 0.42, 0.12, 0.87, "white");
     }
   }
-  if (stores.includes(t)) {
+  if (stores.includes(t) && t !== "cabinet") {
     for (let a of [-0.61, 0.61]) part(a, 0.56, 0, 0.11, 1.08, 0.65, m, true);
     for (let a of [0.09, 0.96]) part(0, a, 0, 1.3, 0.089, 0.7, m, true);
     if (t === "shelf") part(0, 0.5, 0, 1.34, 0.081, 0.62);
@@ -212,7 +210,7 @@ function modelBuild(b, preview = false) {
       part(0, 0.82, 0.325, 0.19, 0.19, 0.05, "steel");
     }
     if (t === "rack")
-      for (let i = 0; i < min(b.store.length, 5); i++)
+      for (let i = 0; i < min(b.store.filter(Boolean).length, 5); i++)
         tube(g, "bark", 0, 0.18 + i * 0.155, 0, 0.09, 1.18).rotation.z = PI / 2;
   }
   if (t === "tent") {
@@ -245,16 +243,21 @@ function modelBuild(b, preview = false) {
     tube(g, "black", 0, 2, 0, 0.19, 0.17);
     tube(g, b.on ? glow : "steel", 0, 1.75, 0, 0.12, 0.33);
   }
-  if (t === "fire") {
+  if (["campfire", "fire"].includes(t)) {
     for (let i = 0; i < 11; i++)
       oval(g, "rock", 0.53 * cos(i * 0.571), 0.11, 0.53 * sin(i * 0.571), 0.185, 0.15, 0.16);
     for (let i = 0; i < 5; i++) {
-      tube(g, "bark", 0, 0.136, 0, 0.087, 1).rotation.set(PI / 2, i * 1.27, 0);
-      if (b.on) oval(g, glow, 0.17 * cos(i * 2), 0.29, 0.17 * sin(i * 2), 0.11, 0.17 + 0.11 * sin(i), 0.12);
+      let wood = tube(g, b.on ? "bark" : "black", 0, 0.136, 0, 0.087, 1);
+      wood.rotation.set(PI / 2, i * 1.27, 0);
+      wood.name = "firewood";
     }
   }
-  if (!preview && b.on && ["fire", "light"].includes(t))
-    lights.push({ b, y: b.y + (t === "light" ? 1.74 : 0.65) });
+  buildDetails(b, g, part, post, preview);
+  if (!preview && b.on && [...burners, "light", "lantern"].includes(t))
+    lights.push({
+      b,
+      y: b.y + (t === "light" ? 1.74 : t === "lantern" ? 3.1 : t === "stove" ? 0.94 : 0.65),
+    });
   return g;
 }
 let signArrow, houseSign;
@@ -313,18 +316,9 @@ function ruins() {
   }
   let seat = { ...bench, y: elevation(bench.x, bench.z), a: 0, t: "seat" };
   camp.add(modelBuild(seat));
-  for (let [u, v, a] of [
-    [380, 722, -0.24],
-    [867, 224, 0.94],
-    [666, 698, 0.33],
-    [1115, 527, 2.13],
-  ]) {
-    let x = u * S,
-      z = v * S,
-      y = elevation(x, z),
-      seat = { x, y, z, a, t: "seat" };
-    camp.add(modelBuild(seat));
-    structures.push({ b: seat, permanent: true });
+  for (let b of staticSeats) {
+    camp.add(modelBuild(b));
+    structures.push({ b, permanent: true });
   }
   structures.push(
     { b: seat, permanent: true },
@@ -339,10 +333,12 @@ const nightLamps = [
 scene.add(...nightLamps);
 function rebuild() {
   camp.clear();
+  flameSets.length = 0;
   structures = [];
   slabs = [];
   walls = sceneryWalls.slice();
   lights = [];
+  windfallModels();
   ruins();
   for (let b of world.builds) {
     let m = modelBuild(b);
@@ -351,6 +347,7 @@ function rebuild() {
   }
 }
 function lampUpdate() {
+  flameTick();
   lights.sort((a, b) => dist(a.b, player) - dist(b.b, player));
   nightLamps.forEach((p, i) => {
     let l = lights[i];
@@ -359,7 +356,7 @@ function lampUpdate() {
       return;
     }
     p.position.set(l.b.x, l.y, l.b.z);
-    p.intensity = l.b.t === "fire" ? 13 + 2 * sin(now * 17) + sin(now * 23) : 43;
+    p.intensity = burners.includes(l.b.t) ? powerOf(l.b) * (17 + 3 * sin(now * 17) + sin(now * 23)) : 43;
   });
 }
 function costOf(t, reinforced) {
@@ -379,6 +376,7 @@ function design(t, reinforced) {
     open: false,
     store: [],
     on: true,
+    fuel: burners.includes(t) ? 120 : undefined,
     hp: reinforced ? 180 : 100,
   };
   let m = modelBuild(b, true);
@@ -501,6 +499,22 @@ function aimBuild() {
     ok = false;
     reason = "Мешает дерево";
   }
+  if (["garage", "carport"].includes(t)) {
+    for (let u of [-2.3, 0, 2.3])
+      for (let v of [-3, 0, 3]) {
+        let x = b.x + u * cos(b.a) + v * sin(b.a),
+          z = b.z + v * cos(b.a) - u * sin(b.a);
+        if (
+          roadMargin(x, z) < 0.4 ||
+          blocked(x, z, b.y, ghost.original) ||
+          abs(elevation(x, z) - b.y) > 0.6 ||
+          inNiva(x, z, b.y, 0.24)
+        ) {
+          ok = false;
+          reason = "Освободите ровную площадку 5 × 6 м";
+        }
+      }
+  }
   ghost.m.position.set(b.x, b.y, b.z);
   ghost.m.rotation.y = b.a;
   ghost.ok = ok;
@@ -522,16 +536,20 @@ function construct() {
   cancelGhost();
   beginTask(
     plans[b.t][0],
-    plans[b.t][2],
+    plans[b.t][2] /
+      ((heldTool()?.kind === "hammer" ? 1.3 * heldTool().speed : 1) * (1 + rank("building") * 0.04)),
     () => {
       world.builds.push({ ...b, id: id() });
       stats.built++;
+      learn("building");
+      if (heldTool()?.kind === "hammer") wearTool(toolStack());
       world.flags.built = true;
       rebuild();
       save();
     },
     c,
   );
+  if (task && heldTool()?.kind === "hammer") task.tool = activeItem;
 }
 function repair(b) {
   if (b.hp >= (b.reinforced ? 180 : 100) - 0.01) return toast("Ремонт не требуется");
@@ -553,25 +571,15 @@ function dismantle(b) {
 function operate(s) {
   let { b, permanent } = s,
     t = b.t;
-  if (t === "seat" || t === "chair") {
-    sitting = !sitting;
-    if (sitting) {
-      let x = b.x + 0.53 * sin(b.a),
-        z = b.z + 0.53 * cos(b.a);
-      if (!blocked(x, z, b.y, b)) {
-        player.x = x;
-        player.z = z;
-        player.y = b.y;
-        player.yaw = PI - b.a;
-        player.pitch = -0.08;
-        velocity.setScalar(0);
-      }
-      toast("Чтобы встать, начните движение");
-    }
+  if (t === "seat" || t === "chair") return sitAt(b);
+  if (t === "tent") return restMenu();
+  if (burners.includes(t) || ["plot", "barrel"].includes(t)) return facility(b);
+  if (t === "window") {
+    b.open = !b.open;
+    rebuild();
     return;
   }
-  if (t === "tent") return restMenu();
-  if (permanent && t === "seat" && dist(b, bench) < 2) world.flags.sat = true;
+  if (t === "workshop") return recipeMenu();
   if (t === "door" || t === "gate") {
     let [u, v] = localXZ(b, player.x, player.z);
     if (b.open && (permanent ? abs(u) < 0.35 && abs(v) < 1.03 : abs(v) < 0.35 && abs(u) < 1.47))
@@ -587,7 +595,7 @@ function operate(s) {
     sound("chest_open");
     inventory();
   } else if (t === "bed") restMenu();
-  else if (["light", "fire"].includes(t)) {
+  else if (["light", "lantern", "radiator"].includes(t)) {
     b.on = !b.on;
     rebuild();
     sound("place_node");
@@ -596,7 +604,8 @@ function operate(s) {
 }
 
 function moveStructure() {
-  if (world.builds.some((a) => a.parent === managing.id)) return toast("Сначала снимите опирающиеся детали");
+  if (world.builds.some((a) => a.parent === managing.id))
+    return toast("Сначала снимите опирающиеся детали");
   design(managing.t, managing.reinforced);
   ghost.original = managing;
   ghost.b.a = managing.a;

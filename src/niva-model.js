@@ -140,7 +140,13 @@ function nivaModel() {
     sidePane = nivaCanvas(360, 220),
     backPane = nivaCanvas(360, 220);
   function glass({ map }) {
-    return std(0xe7f0f3, { map, side: T.DoubleSide, transparent: true, depthWrite: false, roughness: 0.21 });
+    return std(0xe7f0f3, {
+      map,
+      side: T.DoubleSide,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.21,
+    });
   }
   let sideGlass = glass(sidePane),
     wind = glass(pane),
@@ -363,7 +369,8 @@ function nivaModel() {
   part(hatch, trim, 0, -0.648, 0.354, 0.314, 0.045, 0.043);
   label(hatch, "НИВА  4×4", -0.47, -0.628, 0.348, 0.296, 0.058);
   windowPane(hatch, rearGlass, 0, -0.279, 0.146, 1.411, 0.572, -0.46);
-  for (let i = 0; i < 8; i++) part(hatch, metal, 0, -0.067 - i * 0.061, 0.04 + i * 0.03, 1.39, 0.002, 0.002);
+  for (let i = 0; i < 8; i++)
+    part(hatch, metal, 0, -0.067 - i * 0.061, 0.04 + i * 0.03, 1.39, 0.002, 0.002);
   for (let s of [-1, 1]) rod(hatch, paint, [s * 0.73, 0, 0], [s * 0.73, -0.565, 0.28], 0.045);
   hit("hatch", hatch, 0, -0.64, 0.33, 0.436, true);
   hit("trunk", body, 0, 0.684, 1.364, 0.476, true, (c) => c.hatch);
@@ -380,7 +387,8 @@ function nivaModel() {
   for (let s of [-1, 1]) {
     part(hood, paint, s * 0.445, 0.081, 0.461, 0.064, 0.021, 0.809).rotation.x = -0.089;
     part(hood, trim, s * 0.441, 0.129, 0.871, 0.353, 0.013, 0.085);
-    for (let j = 0; j < 12; j++) part(hood, paint, s * (0.29 + 0.027 * j), 0.138, 0.871, 0.009, 0.006, 0.081);
+    for (let j = 0; j < 12; j++)
+      part(hood, paint, s * (0.29 + 0.027 * j), 0.138, 0.871, 0.009, 0.006, 0.081);
   }
   hit("hood", hood, 0, 0.092, 0.388, 0.51, true);
   hit("hood", body, 0, 0.812, -1.838, 0.233, true);
@@ -585,7 +593,7 @@ function nivaModel() {
     update(c, dt) {
       vehicleFootprint.value.set(c.x, c.z, sin(c.a), cos(c.a));
       let d = dist(player, c);
-      root.visible = playing && d < settings.range + 25;
+      root.visible = d < settings.range + 25;
       root.position.set(c.x, c.y, c.z);
       root.rotation.set(c.pitch, -c.a, c.roll, "YXZ");
       body.visible = d < (settings.preset < 2 ? 25 : 48);

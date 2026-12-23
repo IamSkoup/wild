@@ -14,7 +14,9 @@ function tuneWorld() {
     key +
     '">' +
     list
-      .map((q, i) => '<option value="' + i + '" ' + (current === i ? "selected" : "") + ">" + q + "</option>")
+      .map(
+        (q, i) => '<option value="' + i + '" ' + (current === i ? "selected" : "") + ">" + q + "</option>",
+      )
       .join("") +
     "</select>";
   panel(
@@ -142,8 +144,8 @@ function directEvent() {
     leave("stick", 3);
     call("wood", 0.83);
   });
-  offer("Бурелом", wild && w.wind > 0.5, () => {
-    leave("log");
+  offer("Бурелом", wild && w.wind > 0.5 && w.windfall.length < 6, () => {
+    if (!fallenTree(pt)) leave("log");
     call("dig_choppy", 0.87);
   });
   offer("Падалица", i === 3 && !cold, () => leave("apple", 3));

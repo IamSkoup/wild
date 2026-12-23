@@ -4,6 +4,17 @@ let niva,
   viewDistance = 5.9;
 function resetNiva() {
   world.niva ??= makeNiva();
+  world.niva.canMax ??= 10;
+  world.niva.winterKit ??= false;
+  if (!playing)
+    Object.assign(world.niva, {
+      x: 912,
+      z: 227,
+      y: elevation(912, 227) + 0.025,
+      a: 4.47,
+      lights: 2,
+      key: true,
+    });
   world.ruts ??= {};
   world.rutQueue ??= [];
   niva ??= nivaModel();
@@ -42,7 +53,9 @@ function nivaView(c) {
     look = p.yaw - c.a;
   hand.visible = false;
   let vibration =
-    settings.bob * (0.0035 * sin(world.elapsed * c.rpm * 0.08) * c.run + 0.009 * clamp(c.vy, -1, 1));
+    settings.shake *
+    settings.bob *
+    (0.0035 * sin(world.elapsed * c.rpm * 0.08) * c.run + 0.009 * clamp(c.vy, -1, 1));
   if (c.cam === 0 || c.cam === 3) {
     camera.position
       .copy(c.cam === 0 ? V(-0.36, 1.352 + vibration, 0.262) : V(0, 1.247 + vibration, -1.43))
@@ -169,7 +182,7 @@ function nivaTarget() {
   if (id === "battery") text += " · " + pct(c.battery) + " · Подзарядить";
   if (id === "coolant") text += " · " + pct(c.coolant);
   if (id === "repair") text += " · " + pct(clamp(1 - c.damage - c.wear));
-  if (id === "fuel") text += " · " + c.can.toFixed(1) + " л";
+  if (id === "fuel") text += " · " + c.can.toFixed(1) + " / " + c.canMax + " л";
   const modes = {
     lights: ["Выкл.", "Габариты", "Ближний", "Дальний"],
     wipe: ["Выкл.", "Медленно", "Средне", "Быстро"],
@@ -209,7 +222,10 @@ function carAction(id, dir = 1) {
   let c = world.niva,
     i = +id.at(-1),
     pct = (v) => Math.round(v * 100) + "%";
-  let garage = dist(c, start) < 19 || dist(c, house) < 18 || dist(c, xy(places[10])) < 28;
+  let garage =
+    world.level === 0 && (dist(c, start) < 19 || dist(c, house) < 18 || dist(c, xy(places[10])) < 28);
+  let serviced = world.builds.some((b) => b.t === "garage" && dist(b, c) < 4.5);
+  let wrench = heldTool()?.kind === "wrench";
   function spend(type) {
     if (creative() || garage) return true;
     if (count(type)) return pay({ [type]: 1 });
@@ -242,9 +258,18 @@ function carAction(id, dir = 1) {
     if (c.spare <= c.wheels[i].health)
       return toast("Запаска · " + pct(c.spare) + " · Замена не улучшит состояние");
     if (!c.park || abs(c.v) > 0.15) return toast("Поставьте на ручник");
-    if (!garage && !creative() && !count("kit") && !c.trunk.store.some((o) => o?.t === "kit"))
+    if (
+      !garage &&
+      !serviced &&
+      !wrench &&
+      !creative() &&
+      !count("kit") &&
+      !c.trunk.store.some((o) => o?.t === "kit")
+    )
       return toast("Нужен набор инструментов");
     [c.spare, c.wheels[i].health] = [c.wheels[i].health, c.spare];
+    learn("mechanics");
+    if (wrench) wearTool(toolStack());
     return toast("Установлена запаска");
   }
   switch (id) {
@@ -330,11 +355,13 @@ function carAction(id, dir = 1) {
       if (c.run) return toast("Выключите двигатель");
       if (garage || creative()) {
         c.fuel = 42;
-        c.can = 10;
+        c.can = c.canMax;
       } else {
         let l = min(c.can, 42 - c.fuel);
         c.can -= l;
         c.fuel += l;
+        if (!l && c.fuel < 37.01 && count("fuel"))
+          return serviceItem(player.inv.findIndex((o) => o?.t === "fuel"));
       }
       toast("Бак · " + c.fuel.toFixed(1) + " л   Канистра · " + c.can.toFixed(1) + " л");
       break;
@@ -360,10 +387,20 @@ function carAction(id, dir = 1) {
       break;
     case "repair":
       if (c.run) return toast("Выключите двигатель");
-      if (!garage && !creative() && !count("kit") && !c.trunk.store.some((o) => o?.t === "kit"))
+      if (
+        !garage &&
+        !serviced &&
+        !wrench &&
+        !creative() &&
+        !count("kit") &&
+        !c.trunk.store.some((o) => o?.t === "kit")
+      )
         return toast("Нужны инструменты");
+      if (!c.damage && !c.wear) return toast("Ремонт не требуется");
       if (spend("metal")) {
-        c.damage = max(0, c.damage - 0.48);
+        learn("mechanics");
+        if (wrench) wearTool(toolStack());
+        c.damage = max(0, c.damage - 0.48 - (serviced ? 0.22 : 0) - 0.024 * rank("mechanics"));
         c.wear = max(0, c.wear - 0.28);
         toast("Ремонт завершён");
       }
@@ -468,7 +505,8 @@ function nivaHelp() {
         "1–5 / N / R · передачи. На месте со сцеплением L · пониженная, K · блокировка. C · камера. В режиме осмотра используйте мышь и колесо.",
         "Наведите точку на элемент и нажмите ЛКМ или E. ПКМ меняет настройку в обратную сторону. Педали удерживайте, руль тяните мышью.",
         "J · свет. P · шкалы. Z / X · повороты. U · аварийка. G · сигнал. V · дворники. B · омыватель. Y · радио. H · скрыть интерфейс.",
-        "Сервис у остановки, кордона и деревни. Снаружи наведитесь на крышку бака справа или на табличку мойки слева. Инструменты в багажнике.",
+        "Бензин и детали продаются в лавке. Используйте их из рюкзака у припаркованной Нивы с выключенным мотором. Канистра наливает 5 л.",
+        "Крышка бака справа, табличка мойки слева. Инструменты в багажнике. Бесплатное обслуживание у остановки, кордона и деревни доступно в режиме «Исследователь».",
       ]
         .map((t) => "<p>" + t + "</p>")
         .join("") +
@@ -482,7 +520,6 @@ function driveHud(c) {
   if (!c.inside) {
     if (
       dist(c, player) < 12 &&
-      !world.ride &&
       !trial &&
       !ghost &&
       !task &&
@@ -508,6 +545,12 @@ function driveHud(c) {
       " л · " +
       Math.round(c.temp) +
       " °C",
+    "Двигатель " +
+      Math.round(100 * clamp(1 - c.damage - c.wear)) +
+      "% · Шины " +
+      Math.round(min(...c.wheels.map((w) => w.health)) * 100) +
+      "%" +
+      (world.season === 3 && c.winterKit ? " · Цепи" : ""),
     "F1 Управление · C Вид · F Выйти",
   ].join("<br>");
   if (!focusObj) $("#prompt").textContent = "";

@@ -1,0 +1,461 @@
+/* Лесничество — маркировка краской, потёртая бумага и тёмное сукно. */
+#screen.loading[data-mode="loading"] {
+  background: #0b1610b0;
+}
+.loading > div {
+  max-width: 420px;
+  text-align: center;
+  line-height: 1.5;
+}
+#aim.impact {
+  background: #f6d7a2;
+  box-shadow: 0 0 0 4px #171b1566;
+  transform: translate(-50%, -50%) scale(1.65);
+}
+:root {
+  --gold: #e6b66d;
+  --paper: #f5edd6;
+  --soft: #c3c6b4;
+  --line: #e8dbb42a;
+  --green: #b0c28e;
+}
+#screen.home {
+  background:
+    linear-gradient(90deg, #0a1612ed, #0f201ab8 25%, #10221a22 57%, transparent 78%),
+    linear-gradient(0deg, #07110bbf, transparent 21%);
+}
+.front {
+  left: 6.3vw;
+  top: 47%;
+}
+.eyebrow {
+  font: 11px Plex;
+  gap: 11px;
+  letter-spacing: 0.19em;
+  color: #dcbc82;
+}
+.eyebrow svg {
+  width: 34px;
+  height: 34px;
+}
+h1 {
+  font-size: min(12.6vh, 7.3vw);
+  margin: 2.4vh 0 4vh;
+  line-height: 0.92;
+  letter-spacing: -0.033em;
+  color: #efe6cc;
+  filter: url(#ink);
+}
+h1 span {
+  font-size: 0.76em;
+  letter-spacing: 0.11em;
+}
+h1 em {
+  font: inherit;
+  color: #f1ba70;
+}
+.nav {
+  min-width: 246px;
+  width: clamp(250px, 22vw, 380px);
+  gap: 2px;
+}
+.nav button {
+  font: 600 clamp(14px, 2.25vh, 21px) Golos;
+  height: clamp(31px, 5.66vh, 62px);
+  padding-left: 9px;
+  gap: 18px;
+}
+.nav button:disabled {
+  opacity: 0.53;
+}
+.nav button.active,
+.nav button:enabled:hover,
+.nav button:focus-visible {
+  color: #17251d;
+  background: #e8cc91;
+  border-left: 3px solid #ca7738;
+  clip-path: polygon(0 1%, 100% 0, 99.4% 42%, 100% 64%, 99% 100%, 0 98%);
+  padding-left: 17px;
+}
+.foot {
+  left: 6.3vw;
+  bottom: 4.2vh;
+  font: 11px Plex;
+  letter-spacing: 0.15em;
+}
+.foot button:first-of-type {
+  margin-left: auto;
+}
+.vista {
+  bottom: 5vh;
+  right: 17vw;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  opacity: 0.86;
+}
+.vista span {
+  font-size: 17px;
+}
+#screen.modal {
+  background: #0a1210a6;
+}
+.panel {
+  background-color: #1c2a23;
+  background-image: url("grain.svg");
+  border: 0;
+  border-left: 4px solid #9a8159;
+  padding: clamp(17px, 3vh, 34px);
+  gap: clamp(11px, 2vh, 22px);
+  box-shadow: 0 18px 52px #080f0d96;
+}
+.panel .head {
+  padding-bottom: 10px;
+  border-bottom: 1px solid #ae9b6b66;
+}
+.panel .head h2 {
+  font-size: clamp(23px, 3.5vh, 36px);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.head h2:before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 0.75em;
+  background: repeating-linear-gradient(-60deg, #b9a17b 0 3px, transparent 3px 6px);
+  margin-right: 13px;
+}
+.btn,
+.action {
+  border: 0;
+  background-color: #efe8c70d;
+  padding: 10px 14px;
+  transition:
+    color 0.14s,
+    background 0.14s;
+}
+.btn:enabled:hover,
+.categories .btn:enabled:hover {
+  background-color: #ffffff13;
+}
+.action {
+  background-color: #dfbd80;
+  color: #142118;
+}
+[data-mode="pause"] .panel {
+  width: min(88vw, 366px);
+  margin-left: 7vw;
+  justify-self: start;
+}
+[data-mode="pause"] .stack {
+  gap: 2px;
+}
+[data-mode="pause"] .btn {
+  background-color: transparent;
+  border-bottom: 1px solid var(--line);
+}
+[data-mode="pause"] .btn:hover {
+  padding-left: 22px;
+}
+[data-mode="options"] .tabs {
+  gap: 9px 21px;
+}
+[data-mode="shop"] .panel {
+  background-color: #2b2a21;
+  border-color: #bb8054;
+}
+.counter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.counter b {
+  margin-left: auto;
+  font: 20px Plex;
+  color: #f6c982;
+}
+.tradeList article {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tradeList article p {
+  margin: 6px 0 13px;
+}
+.tradeRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 58px 1fr 70px 231px;
+  gap: 12px;
+  border-bottom: 1px dashed #e6dbbb47;
+  padding: 7px 0;
+}
+.tradeRow > div:last-child {
+  text-align: right;
+}
+.tradeRow button {
+  padding: 9px 11px;
+  margin: 2px;
+}
+.tradeRow strong {
+  color: #ffdc9f;
+  font: 16px Plex;
+}
+.tradeRow img,
+#recipeList img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+}
+.tradeRow small,
+#recipeList small {
+  display: block;
+  margin-top: 4px;
+  font: 12px Plex;
+  color: #c5c4ad;
+}
+.craftSheet {
+  display: grid;
+  grid-template-columns: minmax(127px, 19%) minmax(220px, 1.2fr) minmax(200px, 1fr);
+  gap: 14px;
+  min-height: 0;
+  height: min(61vh, 630px);
+}
+#recipeQuery {
+  background: #101c15;
+  padding: 11px 15px;
+  border: 0;
+  border-bottom: 1px solid #998862;
+}
+.categories button {
+  width: 100%;
+  text-align: left;
+  margin-bottom: 3px;
+  padding: 10px 8px;
+}
+#recipeList button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#recipeList span {
+  flex: 1;
+}
+#recipeList button.chosen {
+  background: #f0d89e22;
+  box-shadow: inset 3px 0 #d2a460;
+}
+#recipeInfo {
+  padding: 10px 16px;
+  background-color: #111b15;
+}
+#recipeInfo img {
+  display: block;
+  margin: auto;
+  width: min(105px, 14vh);
+}
+#recipeInfo p {
+  font-size: 14px;
+  margin: 9px 0;
+}
+#recipeInfo .metric {
+  padding: 6px 0;
+}
+#recipeInfo .actions {
+  gap: 4px;
+}
+#recipeInfo .actions button {
+  padding: 9px;
+}
+.inv .grid {
+  gap: 3px;
+}
+.inv .slot {
+  background: #0d191488;
+  border: 1px solid #ece6c813;
+}
+.inv .slot.current {
+  background: #e6c88a2b;
+  border-color: #e6bd7d;
+}
+.inv aside {
+  padding: 16px;
+  background-color: #101912a8;
+}
+.planTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.planTabs button {
+  font: 13px Plex;
+  padding: 8px 12px;
+}
+[data-mode="build"] .catalog {
+  grid-template-columns: repeat(auto-fit, minmax(min(265px, 100%), 1fr));
+  align-content: start;
+}
+[data-mode="build"] .catalog img {
+  filter: drop-shadow(0 2px 2px #060f0b55);
+  width: 65px;
+  height: 65px;
+  object-fit: contain;
+}
+[data-mode="build"] .catalog button {
+  border: 0;
+  border-left: 2px solid #b39a68;
+  background: #ffffff05;
+}
+[data-mode="build"] .catalog button:hover {
+  background: #c7a67518;
+}
+.pages {
+  background-image:
+    url("grain.svg"), repeating-linear-gradient(0deg, transparent 0 26px, #635e4712 26px 27px);
+  box-shadow: inset 12px 0 16px #4d3e211a;
+  border-left: 6px double #9e7953;
+}
+.pages h3 {
+  margin: 10px 0;
+  color: #674c2d;
+}
+.sections button {
+  font: 13px Plex;
+  text-align: left;
+}
+#vitals {
+  display: block;
+  left: 2.35vw;
+  bottom: 4vh;
+  padding: 9px 12px 10px;
+  background: #0a1512cd;
+  border-left: 2px solid #c3b891;
+  width: 205px;
+  transform-origin: bottom left;
+}
+.gauge {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 21px;
+  font: 12px Plex;
+}
+.gauge svg {
+  width: 16px;
+  height: 16px;
+}
+.gauge i {
+  display: block;
+  position: relative;
+  flex: 1;
+  background: #ffffff25;
+  height: 5px;
+}
+.gauge b {
+  height: 100%;
+  background: currentColor;
+  display: block;
+  transition:
+    width 0.34s,
+    left 0.4s;
+}
+.gauge span {
+  min-width: 26px;
+  text-align: right;
+}
+.gauge.low {
+  background: #af4e2938;
+  color: #ffdd97 !important;
+}
+.thermal {
+  font-size: 11px;
+  gap: 6px;
+  margin-top: 5px;
+  border-top: 1px solid #ffffff30;
+  padding-top: 6px;
+}
+.thermal i {
+  background: linear-gradient(90deg, #91cfee, #d7ceac, #f39653);
+}
+.thermal b {
+  position: absolute;
+  width: 3px;
+  top: -3px;
+  height: 11px;
+  background: white;
+}
+#conditions {
+  font: 12px Golos;
+  color: #ffcc82;
+}
+#conditions:not(:empty) {
+  margin: 0 0 6px;
+}
+#readout {
+  font: 13px/1.6 Plex;
+  max-width: 32vw;
+  background: #111a14a6;
+  padding: 7px 10px;
+}
+#readout:empty {
+  display: none;
+}
+@media (max-height: 600px) {
+  .front {
+    top: 45%;
+  }
+  .nav button {
+    height: 5.7vh;
+  }
+  .eyebrow svg {
+    height: 26px;
+  }
+  .foot {
+    bottom: 3vh;
+  }
+  .panel {
+    max-height: 94vh;
+  }
+  .vista {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .craftSheet {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    gap: 8px;
+  }
+  .categories {
+    display: flex;
+    grid-column: 1/-1;
+  }
+  .categories button {
+    width: auto;
+    white-space: nowrap;
+  }
+  .tradeRow {
+    grid-template-columns: 44px 1fr 54px;
+  }
+  .tradeRow > div:last-child {
+    grid-column: 2/4;
+  }
+  .vista {
+    display: none;
+  }
+  #readout {
+    font-size: 11px;
+  }
+  #quick {
+    bottom: 26vh;
+  }
+  .panel {
+    width: 96vw;
+  }
+  .inv {
+    grid-template-columns: 1fr;
+  }
+}

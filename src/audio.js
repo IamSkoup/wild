@@ -86,10 +86,15 @@ function ambience() {
   bed("wind", (0.14 + w.wind * 0.45) * quiet * deep);
   bed("cricket", (w.season === 3 ? 0 : 1) * (0.04 + 0.32 * (1 - day)) * quiet * (1 - w.rain));
   bed("snowdrift_rain", w.rain * (w.season === 3 ? 0.065 : 0.76) * quiet);
-  bed("breath", clamp((47 - p.st) / 53 + (40 - p.hp > 0 ? 0.35 : 0)) * 0.69, "actions");
+  bed(
+    "breath",
+    clamp(coldFactor() * (0.78 + 0.22 * sin(now * 24)) + clamp((47 - p.st) / 53) + (p.hp < 40 ? 0.35 : 0)) *
+      0.69,
+    "actions",
+  );
   bed("heartbeat", trial ? 0.75 : clamp((54 - p.hp) / 52) * 0.86, "actions");
   bed("scuba", underwater ? 0.45 : 0);
-  bed("fire_small", heated && !world.niva.inside ? 0.39 : 0);
+  bed("fire_small", fireVolume * 0.59);
   bed("water.1", clamp(1 - ditch(p.x, p.z) / 10) * 0.23 * quiet);
   if (now > birdAt) {
     let a = Math.random() * tau,

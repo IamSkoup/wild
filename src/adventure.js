@@ -104,7 +104,7 @@ function resourceMenu() {
     if (!b) return;
     let t = b.dataset.item,
       heavy = bulky.includes(t),
-      n = heavy ? 1 : grantAmount;
+      n = heavy || toolsById[t] ? 1 : grantAmount;
     if (heavy && player.perch) return ($("#receipt").textContent = "Сначала спуститесь с дерева.");
     if (heavy && player.load) {
       dropAt(player.load);
@@ -250,7 +250,9 @@ function tickTree(dt) {
     return false;
   }
   q.progress =
-    q.type === "down" ? max(0, q.progress - dt * 0.68) : min(q.count / q.seq.length, q.progress + dt * 0.89);
+    q.type === "down"
+      ? max(0, q.progress - dt * 0.68)
+      : min(q.count / q.seq.length, q.progress + dt * 0.89);
   let f = q.progress;
   p.x = mix(q.base.x, q.seat.x, f);
   p.z = mix(q.base.z, q.seat.z, f);
@@ -286,5 +288,7 @@ function treeHUD() {
         "</kbd>",
     )
     .join("");
-  return '<div class="treeTrial">' + title + "<div>" + seq + "</div>" + progress(q.left / q.time) + "</div>";
+  return (
+    '<div class="treeTrial">' + title + "<div>" + seq + "</div>" + progress(q.left / q.time) + "</div>"
+  );
 }

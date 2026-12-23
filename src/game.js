@@ -3,6 +3,12 @@ let dragging = false,
   saveAt = 0,
   quickTo = 0;
 function resetScene() {
+  for (let a of chips) a.m.removeFromParent();
+  chips.length = falling.length = 0;
+  equippedTool = null;
+  swing = null;
+  fists.visible = false;
+  hitFlash = 0;
   rangeFactor = 1;
   photoMode = null;
   post.exposure.value = 1;
@@ -22,6 +28,7 @@ function resetScene() {
   vy = 0;
   landed = true;
   eye = 1.61;
+  seatMotion = null;
   sitting = false;
   running = false;
   swim = false;
@@ -34,6 +41,7 @@ function resetScene() {
   stride = stepAt = reach = 0;
   hiddenHUD = false;
   resetNiva();
+  checkPlacement();
   protection();
   viewpoint(0.01);
 }
@@ -118,11 +126,11 @@ function occluded(x, y, z) {
   return false;
 }
 function interactTarget() {
-  if (photoMode || world.ride || player.perch || player.flying || trial?.tree) return null;
+  if (photoMode || player.perch || player.flying || trial?.tree) return null;
+  if (seatMotion) return { text: "Встать", act: standUp };
   let autoTarget = nivaTarget();
   if (world.niva.inside || autoTarget) return autoTarget;
-  if (fishing || dist(pier, player) < 3.6)
-    return { text: fishing ? "Подсечь" : "Рыбачить с причала", act: castLine };
+  if (fishing || shoreSpot()) return { text: fishing ? "Подсечь" : "Рыбачить · забросить", act: castLine };
   if (["map", "paper", "binocular"].includes(activeItem) && !player.load) return null;
   let p = player,
     dir = camera.getWorldDirection(V()),
@@ -140,6 +148,8 @@ function interactTarget() {
     chosen = { text: label, act, manage };
   }
   interactJourney(consider);
+  fieldTargets(consider);
+  mineTargets(consider);
   for (let set of [harvest, drops])
     for (let o of set)
       if (
@@ -164,14 +174,18 @@ function interactTarget() {
       const d = dist(p, tree);
       if (d > 2.65 || abs(tree.y - p.y) > 1.4 || occluded(tree.x, tree.y + 1.5, tree.z)) continue;
       const aim = (sin(p.yaw) * (tree.x - p.x) - cos(p.yaw) * (tree.z - p.z)) / max(0.01, d);
+      if (world.gone[tree.key]) continue;
+      let chopping = ["axe", "saw"].includes(heldTool()?.kind);
       if (aim > 0.81 && p.pitch > -0.38)
         consider(
           tree.x,
           camera.position.y + clamp(Math.tan(p.pitch) * d, -0.75, 2),
           tree.z,
           3.6,
-          "Залезть на дерево",
-          () => startClimb(tree),
+          chopping
+            ? "Срубить дерево · " + items[activeItem].name
+            : "Залезть на дерево · рубка топором или пилой",
+          () => (chopping ? extract(tree) : startClimb(tree)),
           null,
           0.61,
         );
@@ -182,6 +196,8 @@ function interactTarget() {
     if (dist(b, p) > 4) continue;
     let label =
       {
+        window: b.open ? "Закрыть окно" : "Открыть окно",
+        radiator: b.on ? "Отключить радиатор" : "Включить радиатор",
         tent: "Отдохнуть",
         chair: "Сесть",
         seat: sitting ? "Встать" : "Сесть",
@@ -191,7 +207,9 @@ function interactTarget() {
         chest: "Открыть ящик",
         shelf: "Открыть полку",
         rack: "Дровница",
-        fire: b.on ? "Погасить очаг" : "Разжечь очаг",
+        fire: "Очаг · топливо и готовка",
+        campfire: "Костёр · топливо и готовка",
+        stove: "Печь · топливо и плавка",
         light: b.on ? "Выключить свет" : "Включить свет",
         table: "Работать за столом",
       }[t] || plans[t][0];
@@ -208,7 +226,9 @@ function interactTarget() {
   }
   for (let o of world.animals)
     if (!["bird", "crow", "eagle", "duck", "frog", "squirrel"].includes(o.t) && dist(o, p) < 2.62)
-      consider(o.x, elevation(o.x, o.z) + 0.63, o.z, 2.92, "Охота · " + species[o.t][0], () => encounter(o));
+      consider(o.x, elevation(o.x, o.z) + 0.63, o.z, 2.92, "Охота · " + species[o.t][0], () =>
+        encounter(o),
+      );
   if (!chosen && ponds.some((q) => pondR(q, p.x, p.z) < 1.26))
     chosen = { text: "Набрать воду", act: () => fillWater() };
   return chosen;
@@ -219,17 +239,26 @@ function keypress(a) {
     return;
   }
   if (photoMode) return photoKey(a);
-  if (world.ride) {
-    if (a === "use") toggleBike();
-    else if (a === "map") mapPanel();
-    return;
+  if (a === "strike") return punch();
+  if (fishing) {
+    if (a === "snapShot" || a === "use") return castLine();
+    if (a === "drop") {
+      fishing = null;
+      return;
+    }
+    if (!["hud", "lamp", "map", "journal"].includes(a)) return;
   }
+
   if (trial) {
     if (trial.tree) return treeKey(a);
     if (a === "jump" && ++trial.count >= trial.need) resolveTrial(true);
     return;
   }
   if (task || sleeping) return;
+  if (seatMotion && !["map", "journal", "hud"].includes(a)) {
+    if (a === "use" || a === "jump") standUp();
+    return;
+  }
   if (ghost) {
     if (a === "fly" && creative()) toggleFlight();
     if (a === "rotate") ghost.b.a = (ghost.b.a + PI / 2) % tau;
@@ -326,6 +355,8 @@ function escapeKey() {
     pause();
   } else if (
     [
+      "shop",
+      "facility",
       "carHelp",
       "journal",
       "dialog",
@@ -363,6 +394,8 @@ document.addEventListener("keydown", (e) => {
     escapeKey();
     return;
   }
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName) && !bindKey && screenMode !== "game")
+    return;
   if (bindKey) {
     e.preventDefault();
     let obj = settings.keys,
@@ -416,8 +449,19 @@ document.addEventListener("pointerdown", unlock, { capture: true });
 document.addEventListener("keydown", unlock, { capture: true });
 canvas.onmousedown = (e) => {
   if (screenMode === "game") {
-    if (focusObj?.car && !ghost && !task && !trial && !sleeping && (world.story !== 1 || world.arrival >= 18))
+    if (
+      focusObj?.car &&
+      !ghost &&
+      !task &&
+      !trial &&
+      !sleeping &&
+      (world.story !== 1 || world.arrival >= 18)
+    )
       carAction(focusObj.car, e.button === 2 ? -1 : 1);
+    else if (e.button === 0 && readyToPunch() && !ghost) {
+      keys.fists = true;
+      punch();
+    }
     if (screenMode !== "game") return;
     dragging = true;
     lock();
@@ -425,6 +469,7 @@ canvas.onmousedown = (e) => {
 };
 document.onmouseup = () => {
   dragging = false;
+  keys.fists = false;
   releaseDrive("Mouse");
 };
 document.onmousemove = (e) => {
@@ -470,7 +515,7 @@ function loop(timestamp) {
   prev = timestamp - min(interval * 0.45, max(0, timestamp - prev - interval));
   frame++;
   now += dt;
-  if (dead) return;
+  if (dead || screenMode === "loading") return;
   if (screenMode === "game") {
     if (photoMode) photoTick(dt);
     else simulate(dt);
@@ -484,7 +529,21 @@ function loop(timestamp) {
       lastHud = now;
     }
   }
-  if (screenMode === "game" || !playing || frame % 3 === 0) {
+  if (!playing && settings.liveForest) {
+    let shower = smooth(0.52, 0.98, sin(now * 0.023 - 0.8));
+    world.minutes = 525 + 180 * (1 - cos(now * 0.008));
+    world.cloud = 0.23 + 0.18 * sin(now * 0.052) + shower * 0.49;
+    world.rain = shower * 0.41;
+    world.mist = shower * 0.24;
+    world.wind = 0.24 + 0.37 * shower;
+    animals(dt);
+  }
+  if (
+    playing
+      ? screenMode === "game" || frame % 3 === 0
+      : settings.liveForest || !loop.frozen || screenMode !== "home"
+  ) {
+    loop.frozen = !playing && !settings.liveForest && screenMode === "home";
     siteTick();
     niva.update(world.niva, screenMode === "game" ? dt : 0);
     viewpoint(dt);
@@ -508,10 +567,18 @@ async function init() {
   treesInit();
   itemModels();
   natureInit();
+  renderIcons(
+    Object.fromEntries(
+      Object.keys(plans).map((t) => [
+        "plan-" + t,
+        modelBuild({ t, x: 0, y: 0, z: 0, on: true, store: [] }, true),
+      ]),
+    ),
+  );
   littleThings();
   outposts();
   vehicleModels();
-  initFurniture(world);
+  prepareVista();
   resetScene();
   home();
   requestAnimationFrame(loop);

@@ -99,7 +99,7 @@ const stories = [
       world.builds.some(
         (b) =>
           ["tent", "canopy"].includes(b.t) &&
-          world.builds.some((a) => a.t === "fire" && a.on && dist(a, b) < 6),
+          world.builds.some((a) => burners.includes(a.t) && a.on && dist(a, b) < 6),
       ),
   ],
 ];
@@ -109,6 +109,7 @@ function shot(t) {
 function discover(k, i, name) {
   if (!playing || world.book[k][i]) return;
   world.book[k][i] = clockString();
+  learn("explore");
   toast("Дневник · " + name);
 }
 function startQuest(i) {
@@ -143,7 +144,13 @@ function readCache(i) {
   if (i === 11) startQuest(0);
   if (i === 1) startQuest(12);
   if (i === 3) startQuest(13);
-  panel("letter", q[0], "<p>" + q[3] + "</p>" + btn("Убрать в дневник", "resume()", true), true, "resume()");
+  panel(
+    "letter",
+    q[0],
+    "<p>" + q[3] + "</p>" + btn("Убрать в дневник", "resume()", true),
+    true,
+    "resume()",
+  );
 }
 function storyHint() {
   let f = world.flags,
@@ -188,7 +195,7 @@ function storyHint() {
 }
 function goalPoint() {
   let w = world;
-  if (w.story === 1) return w.arrival >= 18 && !w.flags.sign ? { x: 1015, z: 191.55 } : null;
+  if (w.story === 1) return w.arrival >= 18 && !w.flags.sign ? busStop : null;
   if (w.story === 2 || w.story === 5) return w.folk[0];
   if (w.story === 3 && w.flags.patrol) return patrolStops[w.flags.negatives || 0];
   if (w.story === 3) return w.route[0] || house;
@@ -209,13 +216,15 @@ function morning() {
   world.changeAt = world.minutes + 135;
   Object.assign(world.folk[0], { x: 1097, z: 515, a: 1.5, path: [], goal: 4 });
 }
-const nightReady = () => ["stored", "ate", "drank", "light", "crafted", "built"].every((k) => world.flags[k]);
+const nightReady = () =>
+  ["stored", "ate", "drank", "light", "crafted", "built"].every((k) => world.flags[k]);
 function journey(dt) {
   let w = world,
     p = player,
     f = w.flags;
   moveFolk(dt);
-  bikeTick(dt);
+  busTick(dt);
+  if (frame % 8 === 0) fieldJourney();
   fishTick(dt);
   if (w.story === 1) {
     if (abs(p.yaw - start.yaw) > 0.12 || abs(p.pitch - start.pitch) > 0.12) f.look = true;
@@ -273,10 +282,10 @@ function interactJourney(consider) {
       );
   if (w.story === 1 && !w.flags.sign)
     consider(
-      1015,
-      elevation(1015, 191.55) + 1.51,
-      191.55,
-      5,
+      busStop.x,
+      busStop.y + 1.51,
+      busStop.z,
+      6,
       "Расписание",
       () => {
         w.flags.sign = true;
@@ -311,16 +320,16 @@ function interactJourney(consider) {
   let high = p.y > ladderTop - 1;
   if (dist(tower, p) < 9)
     consider(
-      736.7,
+      tower.x,
       (high ? ladderTop : ladderTop - 11) + 1.3,
-      406.43,
+      tower.z + 2.43,
       4.8,
       high ? "Спуститься" : "Подняться на вышку",
       () => {
         Object.assign(p, {
-          x: 736.7,
-          y: high ? elevation(736.7, 407.5) : ladderTop,
-          z: high ? 407.5 : 405,
+          x: tower.x,
+          y: high ? elevation(tower.x, tower.z + 3.5) : ladderTop,
+          z: tower.z + (high ? 3.5 : 1),
           yaw: high ? 0 : 1.8,
           pitch: -0.18,
         });
@@ -333,22 +342,11 @@ function interactJourney(consider) {
       0.07,
     );
   if (w.quests[5] === 1 && !w.flags.repair)
-    consider(785, benchY() + 1.1, 710, 3.5, "Закрепить спинку · 2 рейки", () => {
+    consider(bench.x, benchY() + 0.92, bench.z, 3.5, "Закрепить спинку · 2 рейки", () => {
       if (!pay({ slat: 2 })) return toast("Нужны две рейки");
       w.flags.repair = true;
       sound("dig_choppy");
     });
-  if (dist(w.bike, p) < 3.5)
-    consider(
-      w.bike.x,
-      floorAt(w.bike.x, w.bike.z, 99) + 0.85,
-      w.bike.z,
-      3.5,
-      "Сесть на велосипед",
-      toggleBike,
-      null,
-      0.65,
-    );
 }
 function benchY() {
   return elevation(bench.x, bench.z);
@@ -374,15 +372,7 @@ function expeditionHUD() {
     (info ? "<small>" + info + "</small>" : "");
   $("#heading").textContent = compass + "   ·   " + clockString() + "   ·   " + seasons[w.season];
   $("#subtitles").textContent =
-    w.story === 1 && w.arrival < 18
-      ? busLine()
-      : w.ride
-        ? keyLabel("use") + "  Слезть   ·   " + keyLabel("back") + "  Тормоз"
-        : fishing
-          ? fishLine()
-          : w.elapsed < w.lineTo
-            ? w.line
-            : "";
+    w.story === 1 && w.arrival < 18 ? busLine() : fishing ? fishLine() : w.elapsed < w.lineTo ? w.line : "";
   if (photoMode) photoHud();
 }
 

@@ -259,6 +259,8 @@ function moveFolk(dt) {
       people.set(n.i, m);
     }
     m.position.set(n.x, floorAt(n.x, n.z, 99), n.z);
+    n.recoil = max(0, (n.recoil || 0) - dt);
+    m.rotation.x = n.recoil ? -0.23 * sin((n.recoil * PI) / 0.55) : 0;
     m.rotation.y += Math.atan2(sin(n.a - m.rotation.y), cos(n.a - m.rotation.y)) * min(1, 8 * t);
     let greet = d < 7 && w.elapsed > (n.hello ?? -50) + 55;
     if (greet) {
@@ -281,7 +283,8 @@ function moveFolk(dt) {
 function say(n, words, replies) {
   let buttons = replies
     .map(
-      ([label], i) => '<button class="reply" data-reply="' + i + '">' + (i + 1) + "　" + label + "</button>",
+      ([label], i) =>
+        '<button class="reply" data-reply="' + i + '">' + (i + 1) + "　" + label + "</button>",
     )
     .join("");
   screenSet(
@@ -395,9 +398,11 @@ function talk(n) {
   if (n.i === 0 && w.quests[9] === 1) {
     finishQuest(9);
     n.trust++;
-    return say(n, "От Нади? Почерк ещё с первого класса узнаю. Ты уж передай, за яблонями я присматриваю.", [
-      ["Хорошо, передам.", resume],
-    ]);
+    return say(
+      n,
+      "От Нади? Почерк ещё с первого класса узнаю. Ты уж передай, за яблонями я присматриваю.",
+      [["Хорошо, передам.", resume]],
+    );
   }
   let q = cast[n.i][7].find((i) => !w.quests[i]);
   let options = [];

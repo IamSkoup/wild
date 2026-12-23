@@ -3,6 +3,7 @@ const $ = (s) => document.querySelector(s),
 const STAMINA = 300;
 const creative = () => world?.level === 3;
 const controls = {
+  strike: ["Удар кулаком · также ЛКМ", "KeyL"],
   journal: ["Дневник", "KeyJ"],
   map: ["Карта и маршрут", "KeyM"],
   snapShot: ["Затвор / подсечка", "Enter"],
@@ -40,6 +41,12 @@ const presets = [
 let settings = {
   ...presets[3],
   preset: 3,
+  liveForest: 1,
+  shake: 1,
+  blurFX: 1,
+  pulse: 1,
+  hudScale: 1,
+  hints: 1,
   physics: 2,
   music: 0.32,
   sprintZoom: 1,
@@ -140,8 +147,6 @@ function makeWorld(level = 1, preview = false) {
     route: [],
     events: [],
     nextEvent: 40,
-    bike: { x: 1010, z: 191, a: 1.7 },
-    ride: false,
     shutter: false,
     arrival: 0,
 
@@ -195,17 +200,33 @@ function makeWorld(level = 1, preview = false) {
   if (level === 3) Object.assign(w.player, { food: 100, water: 100, tired: 0, charge: 720 });
   if (level === 0)
     w.player.inv.push({ t: "pack", n: 1, q: 100 }, { t: "rope", n: 3, q: 100 }, { t: "kit", n: 1, q: 100 });
-  if (preview) Object.assign(w.player, { x: 866, z: 222, y: 13, yaw: 0 });
+  if (preview) Object.assign(w.player, { x: 906, z: 225, y: 12.1, yaw: 0 });
   return w;
 }
 function activate(w) {
   world = w;
+  // Older V2 worlds include a retired vehicle and its riding flag.
+  delete w.bike;
+  delete w.ride;
   player = w.player;
   if (player.staminaCap !== STAMINA) {
     player.st = clamp(player.st / (player.staminaCap || 100)) * STAMINA;
     player.staminaCap = STAMINA;
   }
   stats = w.stats;
+  w.skills ??= {};
+  w.wallet ??= 0;
+  w.book.minerals ??= {};
+  w.awards ??= {};
+  w.damageMap ??= {};
+  w.shop ??= { day: -1, stock: {}, completed: {} };
+  w.shop.completed ??= {};
+  w.shop.stock ??= {};
+  w.windfall ??= [];
+  w.pin ??= -1;
+  w.caches ??= {};
+  player.comfort ??= 0;
+  player.air ??= null;
   safePoint = { ...player };
   task = trial = storage = null;
   keys = {};

@@ -214,14 +214,12 @@ function animals(dt, skip = false) {
       o.flight = max(0, o.flight - dt * 2);
       m.rotation.x = 0;
     }
-    let panic = d < (world.niva?.inside && world.niva.run ? 17 : bird ? 5 : t === "boar" ? 4 : 10) * (running ? 1.65 : crouch ? 0.63 : 1);
-    let danger =
-      !world.niva?.inside && !creative() &&
-      !p.perch &&
-      !trial?.tree &&
-      (t === "boar" || t === "wolf") &&
-      d < 4.6 &&
-      (o.hp < species[t][1] || (d < 2.65 && o.cool <= 0));
+    let panic =
+      d <
+      (world.niva?.inside && world.niva.run ? 17 : bird ? 5 : t === "boar" ? 4 : 10) *
+        (running ? 1.65 : crouch ? 0.63 : 1);
+    o.stagger = max(0, (o.stagger || 0) - dt);
+    let danger = pursuit(o, d, dt, skip);
     if (!bird && t !== "wolf" && frame % 15 === 0) {
       let predator = world.animals.find((a) => a.t === "wolf" && dist(o, a) < 13);
       if (predator) {
@@ -251,14 +249,16 @@ function animals(dt, skip = false) {
           : choose(["walk", "graze"]);
       o.next = 2 + Math.random() * 9;
     }
-    if (danger && d < 1.22 && o.cool < 0 && !skip) {
-      hurt(t === "wolf" ? 17 : 13, "Столкновение · " + species[t][0], true);
-      o.cool = 5;
+    if (danger && d < 1.3 && abs(yForAnimal(o) - p.y) < 1.2 && o.warning > 0.85 && o.cool <= 0 && !skip) {
+      hurt(t === "wolf" ? 17 : t === "boar" ? 13 : 6, "Столкновение · " + species[t][0], true);
+      o.cool = 4;
+      o.warning = 0;
       o.state = "flee";
       o.a += PI;
     }
     let sprint = o.state === "flee" || o.state === "charge",
       v = sprint ? species[t][2] : o.state === "walk" ? 0.69 : o.state === "graze" ? 0.158 : 0;
+    if (o.stagger > 0 || (danger && (o.warning < 0.78 || d < 1.08))) v = 0;
     if (t === "eagle") {
       v = 5;
       o.a += dt * 0.25;
@@ -305,9 +305,13 @@ function animals(dt, skip = false) {
     if (d < 36 && m.userData.mixer && inFrame(m.position, 0.4, 0.7)) discover("animals", t, species[t][0]);
   }
 }
-function encounter(o) {
-  if (player.st < 16) return toast("Мало выносливости");
-  if (!creative()) player.st -= 16;
+function yForAnimal(o) {
+  return floorAt(o.x, o.z, player.y);
+}
+function encounter(o, punched = false) {
+  if (!world.animals.includes(o) || occluded(o.x, yForAnimal(o) + 0.6, o.z)) return;
+  if (!punched && player.st < 16) return toast("Мало выносливости");
+  if (!creative() && !punched) player.st -= 16;
   reach = 1;
   o.hp--;
   sound("grass", 0.55, o);
@@ -318,7 +322,7 @@ function encounter(o) {
     return;
   }
   stats.hunt[o.t] = (stats.hunt[o.t] || 0) + 1;
-  recycleRig(fauna.get(o.id));
+  if (fauna.has(o.id)) recycleRig(fauna.get(o.id));
   fauna.delete(o.id);
   world.animals.splice(world.animals.indexOf(o), 1);
   give(stack("meat", o.t === "hare" ? 1 : 3), true);

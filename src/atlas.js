@@ -1,34 +1,54 @@
 const safeText = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 function mapPanel() {
-  if (world.story < 3 && world.story && !count("map")) return toast("Карты пока нет. Поговорите с Виктором.");
+  if (world.story < 3 && world.story && !count("map"))
+    return toast("Карты пока нет. Поговорите с Виктором.");
   let c = paperMap(),
     ctx = c.getContext("2d");
   ctx.translate(-120, -60);
+  const labels = [];
   function label(x, z, text, color = "#322c1a", size = 23) {
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(x, z, 5, 0, tau);
     ctx.fill();
     ctx.font = "600 " + size + "px Golos";
-    ctx.strokeStyle = "#e2d4b2";
-    ctx.lineWidth = 4;
-    ctx.strokeText(text, x + 9, z - 8);
-    ctx.fillText(text, x + 9, z - 8);
+    let w = ctx.measureText(text).width,
+      left = clamp(x + 12, 130, 1525 - w),
+      top = z - 10;
+    for (let i = 0; i < 18; i++) {
+      let y = z - 10 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (size + 10);
+      if (
+        y > size + 76 &&
+        y < 905 &&
+        !labels.some((b) => left < b.right && left + w > b.left && y > b.top && y - size < b.bottom)
+      ) {
+        top = y;
+        break;
+      }
+    }
+    labels.push({ left: left - 5, right: left + w + 5, top: top - size - 5, bottom: top + 6 });
+    if (abs(z - top) > 16) {
+      ctx.beginPath();
+      ctx.moveTo(x, z);
+      ctx.lineTo(left - 5, top - size * 0.38);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#ecddbd";
+    ctx.lineWidth = 5;
+    ctx.strokeText(text, left, top);
+    ctx.fillText(text, left, top);
   }
   for (let [i, [name, x, z]] of places.entries())
     if (world.book.places[i] || [4, 6, 8, 9, 11].includes(i)) label(x, z, name);
   for (let [i, [name, x, z]] of secrets.entries())
     if (world.book.secrets[i]) label(x, z, name, "#8a5520", 16);
-  for (let [x, z] of [
-    [1177, 542],
-    [1204, 540],
-    [1206, 562],
-    [1174, 564],
-    [580, 366],
-  ])
-    ctx.fillRect(x - 4, z - 4, 9, 8);
-  label(world.niva.x,world.niva.z-6,"Нива", "#913717",19);
-  if (!world.ride) label(world.bike.x, world.bike.z + 31, "Велосипед", "#405c47", 16);
+  for (let { x, z } of abandoned) ctx.fillRect(x - 4, z - 4, 9, 8);
+  label(world.niva.x, world.niva.z - 6, "Нива", "#913717", 19);
+  label(trader.x, trader.z, "◆ Лавка", "#784721", 21);
+  label(mine.x, mine.z, "Штольня", "#683d29", 21);
+  for (let q of depots) label(q.x, q.z, q.title, "#685637", 18);
   ctx.strokeStyle = "#b34725";
   ctx.lineWidth = 3;
   ctx.setLineDash([6, 5]);
@@ -109,6 +129,7 @@ function journal(tab = 0) {
       "Снимки",
       "Заметки",
       "Итоги",
+      "Навыки",
     ];
   let card = (title, text) =>
       "<article><h3>" + safeText(title) + "</h3><p>" + safeText(text) + "</p></article>",
@@ -166,7 +187,8 @@ function journal(tab = 0) {
   if (tab === 4) for (let k in b.plants) content += card(items[k].name, items[k].desc);
   if (tab === 5)
     for (let k in b.places)
-      content += card(places[k][0], places[k][3]) + btn("Добавить в маршрут", "markPlace(" + Number(k) + ")");
+      content +=
+        card(places[k][0], places[k][3]) + btn("Добавить в маршрут", "markPlace(" + Number(k) + ")");
   if (tab === 6) {
     for (let k in b.secrets) content += card(secrets[k][0], secrets[k][3]);
     if (w.flags.letter) content += card("Листок на столе", "Витя, как там наши яблони? Надя.");
@@ -187,6 +209,7 @@ function journal(tab = 0) {
       '<textarea id="note" maxlength="1000" placeholder="Что запомнилось сегодня?"></textarea>' +
       btn("Сделать запись", "noteDown()", true) +
       w.notes.map((a) => card(a.time, a.text)).join("");
+  if (tab === 10) content = bookProgress();
   if (tab === 9)
     content =
       statLines({

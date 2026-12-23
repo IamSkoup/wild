@@ -1,6 +1,4 @@
 let coach,
-  bicycle,
-  bars,
   floatBob,
   rod,
   fishing = null,
@@ -35,50 +33,10 @@ function vehicleModels() {
     }
     beam(g, "steel", V(-4.5, 2.69, s * 0.33), V(4.54, 2.69, s * 0.33), 0.027);
   }
-  box(g, labelMaterial("КАПАНИ", "#1b271e", "#ffffdf"), 4.61, 2.59, 0, 1.7, 0.35, 0.07).rotation.y = -PI / 2;
+  box(g, labelMaterial("КАПАНИ", "#1b271e", "#ffffdf"), 4.61, 2.59, 0, 1.7, 0.35, 0.07).rotation.y =
+    -PI / 2;
   box(g, "black", 4.38, 1.18, 0, 0.66, 0.68, 2.3);
   for (let x of [2.68, -3.65]) tube(g, orange, x, 1.76, 0, 0.033, 2.12);
-  bicycle = new T.Group();
-  scene.add(bicycle);
-  let wheel = new T.TorusGeometry(0.332, 0.026, 10, 42),
-    rim = new T.TorusGeometry(0.305, 0.011, 8, 42);
-  for (let s of [-1, 1]) {
-    let z = s * 0.57;
-    let q = new T.Group();
-    bicycle.add(q);
-    q.position.set(0, 0.36, z);
-    for (let [geo, m] of [
-      [wheel, "rubber"],
-      [rim, "steel"],
-    ])
-      add(q, geo, m).rotation.y = PI / 2;
-    for (let i = 0; i < 12; i++)
-      beam(q, "steel", V(), V(0, 0.305 * sin((i * tau) / 12), 0.305 * cos((i * tau) / 12)), 0.0024);
-    tube(q, "black", 0, 0, 0, 0.038, 0.11).rotation.z = PI / 2;
-  }
-  const strut = (y, z, h, t, m = "green", r = 0.026, x = 0, u = 0) =>
-    beam(bicycle, m, V(x, y, z), V(u, h, t), r);
-  for (let s of [-1, 1]) {
-    strut(0.36, 0.57, 0.32, 0, "green", 0.014, s * 0.047);
-    strut(0.36, 0.57, 0.84, 0.18, "green", 0.014, s * 0.047);
-    strut(0.36, -0.57, 0.86, -0.42, "steel", 0.017, s * 0.047);
-  }
-  strut(0.32, 0, 0.91, 0.195);
-  strut(0.32, 0, 0.77, -0.45);
-  strut(0.81, 0.16, 0.84, -0.43);
-  strut(0.77, -0.45, 1.13, -0.38, "steel");
-  strut(1.11, -0.38, 1.11, -0.38, "black", 0.022, -0.32, 0.32);
-  oval(bicycle, "rubber", 0, 0.93, 0.2, 0.104, 0.042, 0.17);
-  add(bicycle, new T.TorusGeometry(0.09, 0.009, 8, 24), "steel", 0.04, 0.32, 0).rotation.y = PI / 2;
-  bars = new T.Group();
-  camera.add(bars);
-  for (let s of [-1, 1]) {
-    beam(bars, "steel", V(0, -0.29, -0.57), V(s * 0.29, -0.22, -0.47), 0.014);
-    beam(bars, "black", V(s * 0.23, -0.235, -0.49), V(s * 0.38, -0.196, -0.44), 0.023);
-    beam(bars, "rubber", V(s * 0.21, -0.228, -0.49), V(0, -0.36, -0.62), 0.004);
-  }
-  tube(bars, "black", 0, -0.345, -0.56, 0.021, 0.17);
-  oval(bars, "steel", 0.17, -0.215, -0.51, 0.032);
   floatBob = new T.Group();
   scene.add(floatBob);
   tube(floatBob, "red", 0, 0.09, 0, 0.04, 0.19);
@@ -122,26 +80,7 @@ function arrive(dt) {
     save();
   }
 }
-function toggleBike() {
-  if (player.load || swim || player.flying || player.perch || ghost || fishing)
-    return toast("Освободите руки и встаньте на землю");
-  let w = world;
-  w.ride = !w.ride;
-  activeItem = "";
-  w.bike.speed = 0;
-  if (!w.ride) {
-    let x = player.x + cos(player.yaw) * 0.92,
-      z = player.z + sin(player.yaw) * 0.92;
-    if (blocked(x, z, player.y) || !inside(x, z)) {
-      x = player.x;
-      z = player.z;
-    }
-    Object.assign(w.bike, { x, z, a: player.yaw });
-  }
-  sound("dug_metal", 0.45);
-  save();
-}
-function bikeTick(dt) {
+function busTick(dt) {
   let w = world,
     p = player;
   if (w.depart != null && w.depart < 8) {
@@ -151,25 +90,10 @@ function bikeTick(dt) {
     coach.position.set(x, elevation(x, z), z);
     coach.rotation.y = -0.32;
   }
-  if (!w.ride) return;
-  Object.assign(w.bike, { x: p.x, z: p.z, a: p.yaw });
-  if (swim) {
-    w.ride = false;
-    w.bike.speed = 0;
-    toast("Велосипед остался у воды");
-  }
-}
-function ridingSpeed(speed, dt, climb) {
-  let b = world.bike;
-  player.yaw += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * dt * 1.62;
-  let desired = keys.back ? 0 : keys.up ? (road(player.x, player.z) < 2 ? 11.2 : 5.1) / (1 + climb * 4) : 0;
-  b.speed = mix(b.speed || 0, desired, 1 - exp(-dt * (keys.back ? 7 : keys.up ? 1.7 : 0.84)));
-  return b.speed;
 }
 function extraView(dt) {
   let w = world,
-    p = player,
-    b = w.bike;
+    p = player;
   coach.visible = w.story === 1 && (w.arrival < 18 || w.depart < 8);
   if (w.story === 1 && w.arrival < 18) {
     let t = w.arrival;
@@ -177,11 +101,6 @@ function extraView(dt) {
     camera.rotation.y = -p.yaw - 0.26 * sin(t * 0.4);
     camera.rotation.z = 0.005 * cos(t * 3);
   }
-  bicycle.visible = playing && !w.ride && dist(b, p) < 70;
-  bars.visible = w.ride && !photoMode && screenMode === "game";
-  bars.rotation.z = sin(stride * 2) * 0.017;
-  bicycle.position.set(b.x, floorAt(b.x, b.z, 99), b.z);
-  bicycle.rotation.set(0, -b.a, -0.092);
   rod.visible = floatBob.visible = !!fishing;
   if (photoMode) {
     camera.position.copy(photoMode.pos);
@@ -189,35 +108,73 @@ function extraView(dt) {
     camera.fov = photoMode.fov;
   }
 }
+function shoreSpot() {
+  if (dist(pier, player) < 3.6) return { x: 870, z: 205, y: 11, pier: true };
+  if (heldTool()?.kind !== "rod" || swim) return null;
+  for (let pond of ponds)
+    if (pondR(pond, player.x, player.z) < 1.19) {
+      for (let d = 4; d <= 12; d++) {
+        let x = player.x + d * sin(player.yaw),
+          z = player.z - d * cos(player.yaw);
+        if (pondR(pond, x, z) < 0.97) return { x, z, y: pond.y };
+      }
+    }
+  return null;
+}
 function castLine() {
-  if (world.season === 3) return toast("Лёд до самого берега. Вернитесь после оттепели.");
+  if (world.season === 3) return toast("Озеро замёрзло");
   if (fishing) {
-    if (fishing.t >= fishing.bite && fishing.t < fishing.bite + 1.8) {
-      give(stack("fish"), true);
+    let f = fishing;
+    if (f.t >= f.bite && f.t < f.bite + f.window) {
+      let t =
+        Math.random() < 0.12 + 0.08 * f.tier + 0.14 * f.peak
+          ? "pike"
+          : Math.random() < (f.spot.pier ? 0.18 : 0.55)
+            ? "bream"
+            : "fish";
+      give(stack(t), true);
       world.flags.fish = true;
+      learn("fishing", 2);
       sound("big_splash");
-      toast("Окунь! Можно приготовить уху.");
+      toast(items[t].name + " · можно продать или сварить уху");
     } else toast("Слишком рано. Рыба ушла.");
     fishing = null;
     return;
   }
-  player.yaw = 0;
-  player.pitch = -0.29;
-  fishing = { t: 0, bite: 3 + Math.random() * 6 };
+  let spot = shoreSpot();
+  if (!spot) return;
+  let hour = (world.minutes % 1440) / 60,
+    peak = (hour >= 5 && hour < 9) || (hour >= 17 && hour < 21);
+  let def = heldTool()?.kind === "rod" ? heldTool() : null,
+    tier = def?.tier || 0;
+  player.yaw = Math.atan2(spot.x - player.x, player.z - spot.z);
+  player.pitch = -0.28;
+  fishing = {
+    t: 0,
+    bite: ((4 + Math.random() * 7) * (peak ? 0.73 : 1)) / (def?.speed || 1),
+    window: 1.8 + 0.18 * tier + 0.08 * rank("fishing"),
+    tier,
+    peak,
+    spot,
+    x: player.x,
+    z: player.z,
+  };
+  if (def) wearTool(toolStack());
   sound("water");
 }
 function fishTick(dt) {
-  if (!fishing) return;
   let f = fishing;
+  if (!f) return;
   f.t += dt;
-  let l = clamp(f.t / 0.72);
+  let l = clamp(f.t / 0.72),
+    q = f.spot;
   floatBob.position.set(
-    870,
-    11.05 + 0.82 * sin(l * PI) + 0.055 * sin(now * 5) - (f.t >= f.bite ? 0.21 : 0),
-    210 - l * 5,
+    mix(f.x, q.x, l),
+    q.y + 0.05 + 0.82 * sin(l * PI) + 0.055 * sin(now * 5) - (f.t >= f.bite ? 0.21 : 0),
+    mix(f.z, q.z, l),
   );
   rod.rotation.x = sin(l * PI) * 0.42;
-  if (f.t > f.bite + 1.8 || dist(pier, player) > 4) {
+  if (f.t > f.bite + f.window || dist(f, player) > 2 || world.season === 3) {
     toast("Сорвалась…");
     fishing = null;
   }
@@ -235,7 +192,7 @@ function toggleCamera(free = false) {
     post.aperture.value = 0;
     return;
   }
-  if (player.perch || swim || world.ride || fishing) return toast("Встаньте на твёрдую землю");
+  if (player.perch || swim || fishing) return toast("Встаньте на твёрдую землю");
   photoMode = { free, pos: camera.position.clone(), a: player.yaw, b: player.pitch, fov: settings.fov };
   hiddenHUD = false;
 }

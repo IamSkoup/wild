@@ -34,6 +34,7 @@ function itemModels() {
     let B = (m, x, y, z, w, h, d) => box(g, m, x, y, z, w, h, d),
       O = (m, x, y, z, w, h, d) => oval(g, m, x, y, z, w, h, d),
       C = (m, x, y, z, r, h) => tube(g, m, x, y, z, r, h);
+    if (fieldModel(g, t, B, O, C)) continue;
     switch (t) {
       case "apple":
         O("red", 0, 0.09, 0, 0.099, 0.094, 0.1);
@@ -53,6 +54,7 @@ function itemModels() {
         C("bark", 0, 0.18, 0, 0.18, 2.5).rotation.z = PI / 2;
         C(tan, 0, 0.18, 0, 0.151, 2.51).rotation.z = PI / 2;
         break;
+      case "wood":
       case "board":
       case "slat":
         B("plank", 0, 0.054, 0, t === "board" ? 2.3 : 1, 0.1, 0.23);
@@ -109,14 +111,26 @@ function itemModels() {
         C(m, 0, 0.32, 0, 0.032, 0.105);
         C("red", 0, 0.382, 0, 0.035, 0.025);
         C(t === "water" ? "white" : blue, 0, 0.15, 0, 0.074, 0.08);
+        if (t === "water")
+          B(labelMaterial("КЛЮЧ", "#dedcca", "#1b4749"), 0, 0.15, 0.074, 0.111, 0.05, 0.007);
         break;
       case "tin":
       case "meal":
         C("steel", 0, 0.09, 0, 0.102, 0.18);
         C("red", 0, 0.09, 0, 0.103, 0.124);
-        B("white", 0, 0.091, 0.101, 0.104, 0.05, 0.011);
+        B(
+          labelMaterial(t === "tin" ? "ТУШЁНКА" : "ОБЕД", "#f5deb2", "#732b20"),
+          0,
+          0.091,
+          0.101,
+          0.146,
+          0.06,
+          0.011,
+        );
+        C(bladeSteel, 0, 0.18, 0, 0.106, 0.012);
         break;
       case "compass":
+      case "relic":
       case "watch":
       case "badge":
         C("black", 0, 0.022, 0, 0.088, 0.042);
@@ -170,6 +184,7 @@ function itemModels() {
         B("darkwood", 0, 0.17, 0.126, 0.29, 0.17, 0.073);
         for (let a of [-0.11, 0.11]) B("black", a, 0.28, 0.12, 0.039, 0.38, 0.051);
         break;
+      case "lining":
       case "mat":
         C("green", 0, 0.11, 0, 0.107, 0.68).rotation.z = PI / 2;
         for (let a of [-0.22, 0.22]) C("black", a, 0.11, 0, 0.113, 0.032).rotation.z = PI / 2;
@@ -183,8 +198,10 @@ function itemModels() {
         B("steel", 0, 0.04, 0, 0.31, 0.08, 0.075);
         B("steel", -0.11, 0.095, 0, 0.08, 0.18, 0.075);
         break;
+      case "pike":
+      case "bream":
       case "fish":
-        O("steel", 0, 0.09, 0, 0.24, 0.083, 0.054);
+        O(t === "pike" ? "green" : t === "bream" ? tan : "steel", 0, 0.09, 0, 0.24, 0.083, 0.054);
         O("black", 0.16, 0.119, 0.043, 0.013);
         O("green", -0.23, 0.09, 0, 0.059, 0.095, 0.024);
         break;
@@ -194,10 +211,15 @@ function itemModels() {
       case "bread":
         B(tan, 0, 0.062, 0, 0.25, 0.13, 0.155);
         B("red", 0, 0.065, 0, 0.11, 0.137, 0.16);
+        B(labelMaterial("СУХАРИ", "#733921", "#f7e3b9"), 0, 0.063, 0.082, 0.183, 0.055, 0.009);
+        for (let s of [-1, 1]) B(tan, s * 0.137, 0.064, 0, 0.028, 0.045, 0.164).rotation.z = s * 0.29;
         break;
     }
   }
-  // Thumbnails are rendered from the same meshes that can be found on the ground.
+  renderIcons(models);
+}
+// Thumbnails share geometry with the models in the world. No extra WebGL context.
+function renderIcons(entries) {
   let sc = new T.Scene(),
     cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 20),
     l = new T.DirectionalLight(0xffedd4, 2.7);
@@ -207,7 +229,7 @@ function itemModels() {
   sc.add(l, new T.HemisphereLight(0xf7fbff, 0xd5b089, 2));
   renderer.setSize(108, 108, false);
   renderer.setClearColor(0x000000, 0);
-  for (let [t, obj] of Object.entries(models)) {
+  for (let [t, obj] of Object.entries(entries)) {
     let o = obj.clone(),
       bb = new T.Box3().setFromObject(o),
       size = bb.getSize(V());
@@ -231,7 +253,8 @@ function populate(o, g) {
     idx = 0;
   function place(t, x, z, y, fruit = false, q = 100) {
     let key = o.key + ":" + idx++;
-    if (world.gone[key] || (!playing && dist({ x, z }, start) < 12)) return;
+    if (roadMargin(x, z) < (t === "board" || t === "log" ? 1.35 : 0.23) && !fruit && t !== "badge") return;
+    if (world.gone[key] || (!playing && dist({ x, z }, player) < 15)) return;
     if (y == null) y = elevation(x, z) + 0.036;
     let m = models[t].clone();
     m.position.set(x, y, z);
@@ -250,7 +273,11 @@ function populate(o, g) {
         let a = t.a + j * 2.4,
           x = t.x + sin(a) * t.s * 1.36,
           z = t.z + cos(a) * t.s * 1.36;
-        if (r() < 0.79) place("apple", x, z, j < 2 ? undefined : t.y + 1.38 + r() * 0.97, j >= 2);
+        if (r() < 0.79) {
+          let yy = j < 2 ? undefined : t.y + 1.38 + r() * 0.97;
+          if (world.gone[t.key]) idx++;
+          else place("apple", x, z, yy, j >= 2);
+        }
       }
     }
   let bounty = (0.5 + r() * 1.14) * (world.level === 2 ? 0.67 : 1);
@@ -262,7 +289,7 @@ function populate(o, g) {
     if (k === 5 || waterAt(x, z) || d < 1.38) continue;
     let t = choose(
       d < 3.6
-        ? ["stick", "bottle", "stone", "paper", "stick", "tin", "glass", "bag", "metal", "cloth"]
+        ? ["stick", "bottle", "stone", "paper", "scrap", "tin", "glass", "bag", "metal", "cloth"]
         : k === 2
           ? ["fiber", "fiber", "stone", "berry", "stick"]
           : [
@@ -334,7 +361,8 @@ function populate(o, g) {
         place(i < 5 ? loot[i] : r() < 0.5 ? loot[i] : choose(useful, r), x, z, 11.16);
     }
   }
-  if (o.cx === floor(bench.x / C) && o.cz === floor(bench.z / C)) place("badge", bench.x + 1, bench.z + 0.67);
+  if (o.cx === floor(bench.x / C) && o.cz === floor(bench.z / C))
+    place("badge", bench.x + 1, bench.z + 0.67);
 }
 let drops = [];
 function refreshDrops() {
@@ -370,6 +398,13 @@ function pickup(o) {
       ? 1
       : 0;
     stats.picked++;
+    learn("gather");
+    if (
+      rank("gather") &&
+      ["fiber", "berry", "stick"].includes(o.t) &&
+      stats.picked % max(4, 10 - rank("gather")) === 0
+    )
+      give(stack(o.t), true);
   } else {
     world.drops = world.drops.filter((a) => a.id !== o.id);
     refreshDrops();
@@ -381,8 +416,8 @@ function pickup(o) {
 let lastHeld = "-",
   reach = 0;
 function hands(dt, bob) {
-  let t = trial?.tree ? "" : player.load?.t || activeItem || (player.light ? "torch" : ""),
-    large = !!player.load,
+  let t = trial?.tree ? "" : task?.tool || player.load?.t || activeItem || (player.light ? "torch" : ""),
+    large = !!player.load && !task?.tool,
     map = t === "map" || t === "paper";
   if (t === "watch" && hands.minute !== clockString()) {
     lastHeld = "";
@@ -410,6 +445,12 @@ function hands(dt, bob) {
           box(m, white, 0.083 * sin((k * PI) / 8), 0.044, 0.083 * cos((k * PI) / 8), 0.004, 0.008, 0.004);
       }
       m.scale.setScalar(large ? 0.51 : map ? 1.56 : t === "watch" || t === "compass" ? 1.1 : 0.72);
+      if (toolsById[t]) {
+        m.position.y = -0.11;
+        m.rotation.y = 0.71;
+        m.rotation.x = -0.45;
+        m.scale.setScalar(0.66);
+      }
       if (map) {
         m.rotation.x = 1.18;
         m.position.y = 0.09;
@@ -433,6 +474,8 @@ function hands(dt, bob) {
     (map ? -0.136 : large ? -0.315 : -0.24) + bob * 0.34 + sin(reach * PI) * 0.139,
     -(large ? 0.69 : map ? 0.62 : 0.472) - sin(reach * PI) * 0.184,
   );
+  hand.rotation.x = 0;
   hand.rotation.z = sin(now * 1.48) * 0.01;
+  swingHand(t);
   if (t === "compass" && !large) hand.children[0].rotation.y = player.yaw;
 }

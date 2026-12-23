@@ -141,6 +141,8 @@ const post = {
   hurt: { value: 0 },
   blur: { value: 0 },
   cold: { value: 0 },
+  heat: { value: 0 },
+  pulse: { value: 1 },
   px: { value: new T.Vector2() },
   dive: { value: 0 },
   sleepy: { value: 0 },
@@ -153,9 +155,10 @@ quadScene.add(
       uniforms: post,
       vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `
- varying vec2 v; uniform vec2 sunP,px;uniform sampler2D image,depth;uniform float focus,aperture,exposure;uniform float rays,hurt,blur,cold,dive,sleepy,t;
+ varying vec2 v; uniform vec2 sunP,px;uniform sampler2D image,depth;uniform float focus,aperture,exposure;uniform float rays,hurt,blur,cold,heat,pulse,dive,sleepy,t;
  void main(){
  vec2 uv=v+vec2(sin(42.*v.y+t*3.),cos(26.*v.x+t*2.))*.0018*dive;
+ uv.x+=heat*.0018*sin(v.y*81.+t*3.+sin(v.x*37.));
  vec3 c=texture2D(image,uv).rgb;
  if(aperture>.1){float z=texture2D(depth,uv).r;float d=.035*900./(900.-z*(900.-.035));float radius=aperture*3.*clamp(abs(d-focus)/max(d,.5),0.,1.);
  for(int i=0;i<16;i++){float a=float(i)*2.399;c+=texture2D(image,uv+vec2(cos(a),sin(a))*px*radius*sqrt((float(i)+1.)/16.)).rgb;}c/=17.;}
@@ -167,7 +170,10 @@ quadScene.add(
  c+=vec3(1.,.78,.42)*lum*.042*rays*max(0.,1.-length(v-sunP)*1.37);}
  c+=vec3(1.,.57,.2)*.19*rays*exp(-9.*length((uv-sunP)*vec2(1.8,1.)));
  c=mix(c,vec3(.013,.095,.087)+c*vec3(.12,.46,.43),dive);
- c*=mix(vec3(1.),cold>0.?vec3(.73,.93,1.2):vec3(1.17,.89,.75),abs(cold));
+ float edge=1.-min(min(v.x,1.-v.x),min(v.y,1.-v.y))*2.;
+ float frost=abs(sin(73.*v.x+sin(v.y*36.)*4.)*cos(99.*v.y+sin(v.x*19.)*2.));
+ c=mix(c,vec3(.54,.83,1.),cold*smoothstep(.94-.55*cold,1.,edge)*(.29+.6*frost));
+ c+=vec3(.68,.15,.018)*heat*smoothstep(.47,1.,edge)*pulse;
  float r=dot(v-.5,v-.5)*1.85;
  c*=1.-.46*r;c=mix(c,vec3(.28,.01,.003),smoothstep(.11,.91,r)*hurt);
  c*=1.-smoothstep(.21,.52,abs(v.y-.5))*sleepy;
@@ -219,7 +225,7 @@ function lighting(dt) {
   animTime.value = now;
   strength.value = 0.36 + world.wind * 2.6;
   moisture.value = world.wet;
-  mat.pale.roughness=mat.bark.roughness=.86-.57*world.wet;
+  mat.pale.roughness = mat.bark.roughness = 0.86 - 0.57 * world.wet;
   skyU.sunlight.value = day;
   skyU.cloud.value = cloud;
   let shade = region(player.x, player.z),
@@ -250,9 +256,21 @@ function lighting(dt) {
     p.z < 1 ? settings.rays * day * (1 - cloud) * (1 - smooth(0.84, 1.32, max(abs(p.x), abs(p.y)))) : 0;
   post.dive.value = underwater ? 1 : 0;
   post.hurt.value = (trial ? (trial.tree ? 0.36 : 1) : clamp((69 - player.hp) / 54)) * settings.fx;
-  post.blur.value = max(clamp((28 - player.hp) / 25), clamp((player.tired - 87) / 19)) * settings.fx;
-  post.sleepy.value = clamp((player.tired - 72) / 28) * (0.66 + 0.34 * sin(now * 1.6)) * settings.fx;
-  post.cold.value = clamp((36.6 - player.temp) / 3, -1, 1) * settings.fx;
+  if (playing && inMine(player)) {
+    hemi.intensity = 0.012;
+    sun.intensity = 0;
+    scene.fog.color.set(0x030609);
+    scene.fog.density = 0.107;
+  }
+  post.heat.value = heatFactor() * settings.fx;
+  post.pulse.value = settings.pulse ? 0.81 + 0.19 * sin(now * 3) : 1;
+  post.blur.value =
+    settings.blurFX *
+    max(heatFactor(), clamp((28 - player.hp) / 25), clamp((player.tired - 87) / 19)) *
+    settings.fx;
+  post.sleepy.value =
+    clamp((player.tired - 72) / 28) * (0.66 + settings.pulse * 0.34 * sin(now * 1.6)) * settings.fx;
+  post.cold.value = coldFactor() * settings.fx;
   torch.intensity = player.light && player.charge > 0 ? 96 : 0;
   flash = max(0, flash - dt * 5);
 }
