@@ -304,7 +304,7 @@ function nivaModel() {
     hit(id, door, -s * 0.108, 0.92, 0.592, 0.11);
     hit(id, door, s * 0.052, 0.92, 0.963, 0.29, true);
     hit(id, door, s * 0.052, 0.795, 0.34, 0.33, true, (c) => !c[id]);
-    if (!i) hit("seat", body, -0.595, 0.905, 0.244, 0.491, true, (c) => c.left);
+    hit(i ? "seatRight" : "seat", body, s * 0.595, 0.905, 0.244, 0.491, true, (c) => c[id]);
     let crank = nivaGroup(door, -s * 0.088, 0.778, 0.32);
     part(crank, metal, 0, 0.043, 0, 0.028, 0.102, 0.021);
     disk(crank, black, -s * 0.025, 0.091, 0, 0.025, 0.061, true);

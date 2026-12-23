@@ -385,9 +385,9 @@ function changeLOD(o, level) {
   o.lod = level;
 }
 let lastStream = null;
-function stream(force = false) {
-  let { x, z } = player;
-  if (!force && lastStream && dist(player, lastStream) < 4.2) return;
+function stream(force = false, center = player) {
+  let { x, z } = center;
+  if (!force && lastStream && dist(center, lastStream) < 4.2) return;
   let d = effectiveRange(),
     R = Math.ceil(d / C) + 1,
     near = [],

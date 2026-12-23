@@ -89,6 +89,7 @@ const carLabels = {
   left: "Дверь водителя",
   right: "Правая дверь",
   seat: "Сесть за руль",
+  seatRight: "Сесть за руль через правую дверь",
   hood: "Капот",
   hatch: "Задняя дверь",
   trunk: "Багажник",
@@ -157,6 +158,7 @@ function nivaTarget() {
         (abs(x) > 0.56 && u * x < -0.12) ||
         b * z < -0.84 ||
         (q.id === "seat" && u > -0.4) ||
+        (q.id === "seatRight" && u < 0.4) ||
         occluded(point.x, point.y, point.z)
       )
         continue;
@@ -274,11 +276,13 @@ function carAction(id, dir = 1) {
   }
   switch (id) {
     case "seat":
-      if (!c.left || abs(c.v) > 0.5 || player.load) return;
+    case "seatRight": {
+      const side = id === "seatRight" ? "right" : "left";
+      if (!c[side] || c.inside || abs(c.v) > 0.5 || player.load) return;
       c.inside = true;
       c.cam = 0;
       sitting = true;
-      c.left = false;
+      c[side] = false;
       activeItem = "";
       keys = {};
       running = swim = crouch = false;
@@ -289,6 +293,7 @@ function carAction(id, dir = 1) {
       focusObj = null;
       toast("I · пуск   Пробел · ручник   F1 · управление");
       break;
+    }
     case "exit":
       return leaveNiva(c);
     case "trunk":
@@ -416,11 +421,110 @@ function carAction(id, dir = 1) {
       if (typeof c[id] === "boolean") c[id] = !c[id];
   }
 }
+function nearestRoadParking(c) {
+  // Include the exact projection onto every road, then nearby points in case it is occupied.
+  const candidates = [];
+  for (const path of paths) {
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1],
+        dx = path[i][0] - x,
+        dz = path[i][1] - z;
+      const length = hypot(dx, dz);
+      if (!length) continue;
+      let a = Math.atan2(dx, -dz);
+      if (cos(a - c.a) < 0) a += PI;
+      function addPoint(t) {
+        const pt = { x: x + dx * t, z: z + dz * t, a };
+        pt.distance = dist(c, pt);
+        candidates.push(pt);
+      }
+      addPoint(clamp(((c.x - x) * dx + (c.z - z) * dz) / (length * length)));
+      for (let step = 0; step <= length; step++) addPoint(step / length);
+    }
+  }
+  candidates.sort((a, b) => a.distance - b.distance);
+  let streamed = false;
+  for (const p of candidates) {
+    const { x, z } = p;
+    if (!inside(x, z) || atMapEdge(p) || waterAt(x, z) || slope(x, z) > 0.36) continue;
+    if (world.folk.some((n) => dist(n, p) < 2.6) || world.animals.some((o) => dist(o, p) < 2.6)) continue;
+    const y = floorAt(x, z, elevation(x, z));
+    const wheels = axlePoints.map(([u, v]) => {
+      const q = carPoint(p, u, v);
+      return contact(q.x, q.z, y);
+    });
+    if (wheels.some((w) => w.depth > 0.15 || abs(w.h - y) > 0.48)) continue;
+    p.y = wheels.reduce((sum, w) => sum + w.h, 0) / 4;
+    if (nivaCrash(p, { x, z })) continue;
+    // A distant road may not yet have its trees and mineral colliders loaded.
+    if (!lastStream || dist(lastStream, p) > 8) {
+      stream(true, p);
+      streamed = true;
+      if (nivaCrash(p, { x, z })) continue;
+    }
+    return { ...p, wheels };
+  }
+  if (streamed) stream(true);
+  return null;
+}
+function returnNivaToRoad() {
+  const c = world.niva;
+  if (!playing || dead || !["game", "pause"].includes(screenMode) || !c.inside || !atMapEdge(c)) return;
+  const spot = nearestRoadParking(c);
+  if (!spot) return toast("Свободного участка дороги не найдено");
+  const { x, y, z, a, wheels } = spot;
+  const pitch = Math.atan((wheels[0].h + wheels[1].h - wheels[2].h - wheels[3].h) / 4.4);
+  const roll = Math.atan((wheels[1].h + wheels[3].h - wheels[0].h - wheels[2].h) / 2.83);
+  Object.assign(c, {
+    x,
+    y,
+    z,
+    a,
+    pitch,
+    roll,
+    park: true,
+    gear: 0,
+    shift: 0,
+    v: 0,
+    vy: 0,
+    lateral: 0,
+    yawRate: 0,
+    gas: 0,
+    brake: 0,
+    clutch: 0,
+    steer: 0,
+    impact: 0,
+  });
+  c.wheels.forEach((w, i) => {
+    const [u, v] = axlePoints[i];
+    Object.assign(w, {
+      ground: wheels[i],
+      spin: 0,
+      slip: 0,
+      shock: 0,
+      travel: clamp(wheels[i].h - y + v * pitch - u * roll, -0.155, 0.135),
+    });
+  });
+  Object.assign(player, { x, y, z, yaw: a });
+  safePoint = { x, z };
+  keys = {};
+  focusObj = null;
+  velocity.setScalar(0);
+  vy = 0;
+  niva.update(c, 0);
+  protection();
+  viewpoint(0);
+  if (screenMode === "pause") resume();
+  hud();
+  save();
+  toast("Нива на дороге · нейтраль · ручник включён");
+}
 function driveKey(e) {
   let c = world.niva,
     code = codeOf(e);
   e.preventDefault();
   if (code === "F1") return nivaHelp();
+  if (code === "KeyQ") return returnNivaToRoad();
   if (code === "KeyM") return mapPanel();
   if (code === "KeyC") return changeView();
   if (code === "KeyE") return focusObj?.act();
@@ -499,6 +603,8 @@ function nivaHelp() {
     "НИВА 2121",
     '<div class="scroll">' +
       [
+        "С любой стороны откройте переднюю дверь и наведитесь на сиденье. Нажмите E или ЛКМ, чтобы сесть за руль.",
+        "Q · вернуть Ниву на ближайший свободный участок дороги. Доступно за рулём, только когда машина упирается в границу карты.",
         "W / S · газ и тормоз. A / D · руль. I · зажигание и стартер. Пробел · ручник. F · выйти.",
         "T · сменить режим на стоянке. В упрощённом режиме нажмите I, отпустите ручник и дайте газ. Для заднего хода остановитесь и нажмите R.",
         "Механика · нажмите I дважды на нейтрали. Удерживайте Shift для сцепления. Включите 1, снимите ручник, подайте газ и отпустите Shift.",
@@ -526,7 +632,7 @@ function driveHud(c) {
       !focusObj &&
       (world.story !== 1 || world.arrival >= 18)
     )
-      $("#readout").innerHTML += "<br>Нива · подойдите к левой двери";
+      $("#readout").innerHTML += "<br>Нива · подойдите к любой передней двери";
     return;
   }
   let surface = c.wheels.reduce((a, b) => (a.ground?.mud > b.ground?.mud ? a : b)).ground;
@@ -551,7 +657,7 @@ function driveHud(c) {
       Math.round(min(...c.wheels.map((w) => w.health)) * 100) +
       "%" +
       (world.season === 3 && c.winterKit ? " · Цепи" : ""),
-    "F1 Управление · C Вид · F Выйти",
+    atMapEdge(c) ? "<kbd>Q</kbd> Граница карты · вернуть на дорогу" : "F1 Управление · C Вид · F Выйти",
   ].join("<br>");
   if (!focusObj) $("#prompt").textContent = "";
 }

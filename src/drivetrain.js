@@ -82,6 +82,30 @@ function carPoint(c, u, z) {
 function carLocal(c, x, z) {
   return [(x - c.x) * cos(c.a) + (z - c.z) * sin(c.a), -(x - c.x) * sin(c.a) + (z - c.z) * cos(c.a)];
 }
+// Use the same three contact discs for the edge prompt and the vehicle collision test.
+const bodyOffsets = [-1.09, 0, 1.09],
+  bodyRadius = 0.82;
+function atMapEdge(c) {
+  for (let offset of bodyOffsets) {
+    const { x, z } = carPoint(c, 0, offset);
+    for (let i = 0, j = border.length - 1; i < border.length; j = i++) {
+      const [ax, az] = border[j],
+        [bx, bz] = border[i];
+      if (
+        x < min(ax, bx) - bodyRadius ||
+        x > max(ax, bx) + bodyRadius ||
+        z < min(az, bz) - bodyRadius ||
+        z > max(az, bz) + bodyRadius
+      )
+        continue;
+      const dx = bx - ax,
+        dz = bz - az;
+      const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz));
+      if ((x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2 <= bodyRadius ** 2) return true;
+    }
+  }
+  return false;
+}
 function inNiva(x, z, y, pad = 0) {
   let c = world.niva;
   if (!c || abs(x - c.x) > 3 || abs(z - c.z) > 3 || y > c.y + 1.64 || y < c.y - 1.7) return false;
@@ -368,6 +392,13 @@ function driveStep(c, input, dt) {
   c.a += dt * c.yawRate;
   let p = carPoint(c, c.lateral * dt, -c.v * dt);
   if ((c.v || c.lateral || c.yawRate) && nivaCrash(c, p)) {
+    // The invisible map limit should not bounce the vehicle away before the driver can respond.
+    if (p.boundary) {
+      c.a = a;
+      c.v = c.lateral = c.yawRate = 0;
+      for (const w of wheels) w.spin = 0;
+      return;
+    }
     let hit = hypot(c.v, c.lateral);
     if (hit > 1.6) {
       c.damage = clamp(c.damage + 0.00225 * hit ** 2);
@@ -389,18 +420,22 @@ function driveStep(c, input, dt) {
 // three overlapping discs, including the bumpers, against oriented walls.
 function nivaCrash(c, p) {
   p.a = c.a;
-  for (let z of [-1.09, 0, 1.09]) {
+  for (let z of bodyOffsets) {
     let q = carPoint(p, 0, z),
       { x, z: b } = q;
-    if (typeof blockedNode === "function" && blockedNode(x, b, c.y, 0.82)) return true;
-    if (!inside(x, b)) return true;
+    if (!inside(x, b)) {
+      p.boundary = true;
+      return true;
+    }
+    if (typeof blockedNode === "function" && blockedNode(x, b, c.y, bodyRadius)) return true;
     let pool = waterAt(x, b);
     if (pool && world.season !== 3 && pool.y - floorAt(x, b, c.y) > 0.52) return true;
     for (let i = floor((x - 1.5) / C); i <= floor((x + 1.5) / C); i++)
       for (let j = floor((b - 1.5) / C); j <= floor((b + 1.5) / C); j++) {
         let trees = chunks.get(i + "_" + j)?.trunks;
         if (trees)
-          for (let tree of trees) if (!world.gone?.[tree.key] && dist(q, tree) < 0.82 + tree.r) return true;
+          for (let tree of trees)
+            if (!world.gone?.[tree.key] && dist(q, tree) < bodyRadius + tree.r) return true;
       }
     for (let wall of walls) {
       if (

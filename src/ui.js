@@ -108,6 +108,9 @@ function pause() {
     '<div class="scroll stack">' +
       tag(difficulties[world.level] + "  /  День " + (1 + floor(world.minutes / 1440))) +
       btn("Продолжить", "resume()", true) +
+      (world.niva.inside && atMapEdge(world.niva)
+        ? btn("Вернуть Ниву на дорогу", "returnNivaToRoad()", true)
+        : "") +
       (creative() && !trial && !ghost ? btn("Креатив · Ресурсы", "resourceMenu()") : "") +
       btn("Сохранения", "savePanel()") +
       btn("Карта и маршрут", "mapPanel()") +
